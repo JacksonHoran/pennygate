@@ -75,11 +75,20 @@ Reference documents, in order of authority:
    [Conventional Commits](https://www.conventionalcommits.org/):
    `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `build:`, `ci:`,
    `chore:`, `perf:`. Use a scope where useful: `feat(cache): ...`.
+   Every branch commit lands in `main`, so no `wip` or `fix typo`
+   commits: tidy your branch history before asking for review.
 5. **Run every local gate** (section 9) before opening the PR.
-6. **Open a PR** using the template. Link the issue (`Closes #N`). Fill in
-   every section, including what was *not* verified.
-7. **Human review and squash-merge.** The squash commit title is a
-   Conventional Commit and becomes the history of `main`.
+6. **Open a PR** using the template. Link the issue (`Closes #N`). The PR
+   title is a Conventional Commit. Fill in every section, including what was
+   *not* verified.
+7. **Human review and merge commit.** PRs merge with a merge commit (squash
+   and rebase merges are disabled), so the git graph keeps each branch. The
+   merge commit takes the PR title and body. The branch is deleted after
+   merge.
+
+**Pushing.** Never push to `main`; it is protected and changes only through
+merged PRs. On your own feature branch, rewriting history is allowed with
+`git push --force-with-lease` only. Never use plain `--force`.
 
 **PR size.** Aim for under ~400 changed lines, excluding `uv.lock` and
 generated migrations. If a change grows past that, split it and say so in the
