@@ -26,8 +26,8 @@ are noted inline.
   `POST /v1/chat/completions`, non-streaming. *(New: ADR 0006.)*
 - `ProviderAdapter` protocol plus the OpenAI-compatible provider adapter
   (OpenAI and Ollama).
-- Model registry, per-key allowed models and aliases (ADR 0007) Aliases
-  blocked by Q1.
+- Model registry, per-key allowed models and aliases (ADR 0007).
+  Aliases are blocked by Q1.
 - `virtual_keys` table (hashed keys, team, budgets, cache settings, allowed
   models) and auth, with each client adapter reading its SDK's key header.
 - Admin API: create, list and revoke keys, behind an admin credential.
