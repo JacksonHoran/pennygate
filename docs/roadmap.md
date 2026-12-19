@@ -20,13 +20,16 @@ are noted inline.
 - **Exit:** CI is green on a skeleton app, and `docker compose up` serves
   `/healthz`.
 
-## M1 — Provider-agnostic passthrough and virtual keys
-- Canonical request/response schemas (OpenAI-compatible) in `schemas/`.
-- `ProviderAdapter` protocol plus the OpenAI-compatible adapter (OpenAI and
-  Ollama). *(New: adapter layer, ADR 0005.)*
-- `POST /v1/chat/completions`, non-streaming.
-- `virtual_keys` table (hashed keys, team, budgets, cache settings) and
-  Bearer auth.
+## M1 — Two-sided adapters, routing and virtual keys
+- PennyGate's neutral internal format in `schemas/` (ADR 0006).
+- Client-side adapter protocol plus the OpenAI client adapter:
+  `POST /v1/chat/completions`, non-streaming. *(New: ADR 0006.)*
+- `ProviderAdapter` protocol plus the OpenAI-compatible provider adapter
+  (OpenAI and Ollama).
+- Model registry, per-key allowed models and aliases (ADR 0007) Aliases
+  blocked by Q1.
+- `virtual_keys` table (hashed keys, team, budgets, cache settings, allowed
+  models) and auth, with each client adapter reading its SDK's key header.
 - Admin API: create, list and revoke keys, behind an admin credential.
   *(New: not in spec.)* Blocked by Q1.
 - **Exit:** the official OpenAI Python SDK works against
@@ -38,10 +41,14 @@ are noted inline.
 - `model_pricing` (with `max_output_tokens`) and `request_logs` tables.
 - Background cost logging off the critical path.
 - Mid-stream failure: SSE error event and partial logging (ADR 0003).
-- Anthropic adapter, including stream translation. This proves the adapter
-  interface against a second wire format. *(Moved earlier than the spec.)*
-- **Exit:** streamed and non-streamed calls to OpenAI and Anthropic both
-  produce correct `request_logs` rows with costs.
+- Anthropic provider adapter, including stream translation. *(Moved earlier
+  than the spec.)*
+- Anthropic client adapter: `POST /v1/messages`, streaming and not.
+  *(New: ADR 0006.)* This proves both adapter interfaces against a second
+  wire format.
+- **Exit:** the OpenAI SDK and the Anthropic SDK can each call both an
+  OpenAI model and a Claude model, streamed and not. Every call produces a
+  correct `request_logs` row with cost.
 
 ## M3 — Hard budgets, rate limits, exact cache
 - Micro-dollar reserve-then-settle via Lua; `402` when over budget
@@ -58,9 +65,12 @@ are noted inline.
 ## M4 — Failover and full provider coverage
 - Per-key fallback chains; failover before first byte on timeout, `429`
   or `5xx`. Blocked by Q1.
-- Google Gemini adapter.
+- Google Gemini provider adapter.
+- Gemini client adapter: `generateContent` and `streamGenerateContent`.
+  *(New: ADR 0006.)*
 - **Exit:** a mocked primary-provider outage is served by the fallback, and
-  billed at the fallback's price.
+  billed at the fallback's price. The Google Gemini SDK can call models from
+  all three providers.
 
 ## M5 — Semantic cache
 - `Embedder` protocol and the sentence-transformers implementation, run in a
@@ -91,10 +101,11 @@ Each question names the work it blocks. It must be resolved, usually as an
 ADR, before that work starts. Questions are ordered by the milestone they
 block.
 
-### Q1. Admin credential and fallback configuration (blocks M1, M4)
-What form the admin credential takes (a static env secret is simplest);
-this blocks the M1 admin API. Where fallback chains are configured, per key
-or per model; this blocks M4 failover.
+### Q1. Admin credential, aliases and fallback configuration (blocks M1, M4)
+What form the admin credential takes (a static env secret is simplest), and
+whether model aliases (ADR 0007) are defined per key or per team. These block
+M1. Where fallback chains are configured, per key or per model, blocks M4
+failover.
 
 ### Q2. End-customer cache isolation (blocks the M3 exact-cache issue and M5)
 

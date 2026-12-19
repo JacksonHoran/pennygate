@@ -1,6 +1,6 @@
 # 0005. Provider-agnostic core via adapters
 
-- Status: Accepted
+- Status: Superseded by ADR 0006
 - Date: 2026-12-19
 
 ## Context

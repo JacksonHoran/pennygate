@@ -14,12 +14,15 @@ Do not quietly pick one.
 
 PennyGate is an LLM gateway with two sides:
 
-- **Client side:** it speaks the OpenAI Chat Completions API, the format most
-  SDKs and tools already support. Any client works by changing its base URL,
-  with no PennyGate-specific code.
-- **Provider side:** it can route each request to any supported upstream
-  (OpenAI, Anthropic, Google Gemini, Ollama) through per-provider adapters.
-  Callers never need to know which provider served them.
+- **Client side:** apps call PennyGate with the SDK they already use: the
+  OpenAI, Anthropic or Google Gemini SDK. They change only the base URL and
+  API key, with no PennyGate-specific code.
+- **Provider side:** each request is routed to any supported upstream
+  (OpenAI, Anthropic, Google Gemini, Ollama), picked by the request's model
+  name or alias.
+
+The two choices are independent. An app on Anthropic's SDK can be answered
+by a Gemini model, and vice versa (ADRs 0006 and 0007).
 
 Between the two, PennyGate:
 
@@ -105,11 +108,12 @@ unrelated problem, open a new issue instead of fixing it in passing.
 src/pennygate/
   main.py            # app factory and lifespan only; no logic
   api/               # FastAPI routers. Thin: parse, call a service, respond
+  clients/           # one adapter per client SDK format (ADR 0006)
   services/          # business logic: auth, budgets, caching, routing
-  providers/         # one adapter per upstream provider (see ADR 0005)
+  providers/         # one adapter per upstream provider (ADR 0006)
   repositories/      # all PostgreSQL and Redis access
   embeddings/        # Embedder protocol and the sentence-transformers impl
-  schemas/           # Pydantic models: the canonical API schema
+  schemas/           # PennyGate's neutral internal format (Pydantic)
   db/                # SQLAlchemy models and session management
   core/              # settings, logging, errors, money and time helpers
 alembic/             # migrations (versions/ is excluded from lint/types)
@@ -125,9 +129,11 @@ docs/
 
 ### Layering rules
 
-- Dependencies point **down only**: `api → services → (repositories,
-  providers, embeddings) → core`. `schemas` and `core` may be imported
-  from anywhere. Nothing imports `api`.
+- Dependencies point **down only**: `api → (clients, services)`, and
+  `services → (repositories, providers, embeddings) → core`. `schemas` and
+  `core` may be imported from anywhere. Nothing imports `api`.
+- `clients/` and `providers/` translate formats and nothing else. They never
+  import each other, and never contain budget, cache or routing logic.
 - Route handlers contain no business logic and no direct DB or Redis calls.
 - Services never import `httpx`, SQLAlchemy sessions, or the Redis client
   directly. They go through `providers/` and `repositories/`.
@@ -142,12 +148,24 @@ docs/
 These are the invariants most likely to be broken by a plausible-looking
 change. Each one links to the ADR that records the reasoning.
 
-### Providers (ADR 0005)
-- The **inbound API is OpenAI-compatible**. Internally, every request is the
-  canonical Pydantic schema in `schemas/`.
-- Each provider implements the `ProviderAdapter` protocol. An adapter
-  translates requests, responses, stream chunks, errors and token usage both
-  ways. Provider-specific code never leaks outside its adapter module.
+### Adapters and routing (ADRs 0006, 0007)
+- Internally, every request is PennyGate's **neutral format** in
+  `schemas/`. No SDK's or provider's schema is canonical.
+- Each **client SDK format** (OpenAI, Anthropic, Gemini) has a
+  client-side adapter in `clients/`. It translates requests in, and
+  responses, stream events and errors out, and reads the virtual key from
+  that SDK's usual header.
+- Each **provider** implements the `ProviderAdapter` protocol in
+  `providers/`. It translates requests, responses, stream chunks, errors and
+  token usage both ways.
+- SDK- and provider-specific code never leaks outside its adapter module.
+- Responses, streams, cached replays and errors always use the **calling
+  SDK's** format, whichever provider served the request.
+- A feature with no neutral equivalent passes through only when the client
+  format and provider match. Otherwise reject with `400`. Never silently drop
+  a parameter.
+- Routing: resolve alias → check the key's allowed models (`403`) → pick the
+  provider from the model registry (unknown model: `400`) → fallback chain.
 - Cost is always computed for the model and provider that **actually served**
   the request, which may be a fallback.
 
@@ -171,13 +189,15 @@ change. Each one links to the ADR that records the reasoning.
 - Semantic cache is skipped when `len(messages) > 2`. Exact cache still
   applies to multi-turn requests.
 - Honor `Cache-Control: no-cache` and `X-PennyGate-Cache: bypass`.
-- Cache hits on `stream: true` requests are replayed as simulated SSE.
+- Cache hits on streaming requests are replayed as simulated SSE in the
+  calling SDK's format.
 
 ### Streaming and failover (ADR 0003)
 - Failover happens **only before the first byte** reaches the client, on
   upstream timeout, `429` or `5xx`.
-- If the upstream fails mid-stream, emit one structured SSE error event, close
-  the stream, do not cache, and log the partial request.
+- If the upstream fails mid-stream, emit one structured SSE error event in
+  the calling SDK's format, close the stream, do not cache, and log the
+  partial request.
 - Stream chunks are forwarded as they arrive. Buffering for cost and cache
   happens alongside forwarding, never instead of it.
 
@@ -223,8 +243,9 @@ tool config. Do not restate or override them elsewhere.
   sync DB drivers, model inference) on the event loop.
 - **Errors:** raise domain exceptions from `core/errors.py`. They are mapped
   to HTTP responses in exactly one place, an exception handler in `api/`.
-  Error bodies follow OpenAI's error shape so client SDKs handle them. Never
-  swallow exceptions silently.
+  Error bodies use the calling SDK's error shape, rendered by its client-side
+  adapter, so each SDK raises its normal exceptions. Never swallow
+  exceptions silently.
 - **Logging:** structured JSON via the logger in `core/`. No `print`.
   Include `request_id` on every log line within a request.
 - **Comments** explain *why*, not *what*. Delete commented-out code.

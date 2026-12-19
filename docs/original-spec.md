@@ -8,7 +8,7 @@
 > | Spec section | Superseded by |
 > |---|---|
 > | §2 Python 3.11+; Redis vector search option | `AGENTS.md` §6 (Python 3.12+); ADR 0001 (pgvector, local embeddings) |
-> | §3 intro; §3.4 single-provider assumptions | ADR 0005 (provider adapters) |
+> | §3 intro; §3.4 OpenAI-only inbound API and single-provider assumptions | ADR 0006 (two-sided adapters), ADR 0007 (model routing) |
 > | §3.3 unscoped cache keys; caching rules | ADR 0002 (team-scoped cache, safety rules) |
 > | §3.4 failover at any point | ADR 0003 (failover only before first byte) |
 > | §3.5, §4 `INCRBYFLOAT` spend counters | ADR 0004 (integer micro-dollars, reserve then settle) |
