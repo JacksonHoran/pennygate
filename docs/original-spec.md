@@ -1,22 +1,10 @@
 > [!WARNING]
-> **Historical document. Do not implement from this file.**
+> **Historical document. Frozen. Do not implement from this file.**
 >
-> This is the original project spec, kept unchanged as a record of where
-> PennyGate started. It has been superseded. Where it conflicts with the
-> documents below, they win (see `AGENTS.md` §1):
->
-> | Spec section | Superseded by |
-> |---|---|
-> | §2 Python 3.11+; Redis vector search option | `AGENTS.md` §6 (Python 3.12+); ADR 0001 (pgvector, local embeddings) |
-> | §3 intro; §3.4 OpenAI-only inbound API and single-provider assumptions | ADR 0006 (two-sided adapters), ADR 0007 (model routing) |
-> | §3.3 unscoped cache keys; caching rules | ADR 0002 (team-scoped cache, safety rules) |
-> | §3.4 failover at any point | ADR 0003 (failover only before first byte) |
-> | §3.5, §4 `INCRBYFLOAT` spend counters | ADR 0004 (integer micro-dollars, reserve then settle) |
-> | §4 table definitions | ADRs 0002 and 0004 add columns. After M1, the Alembic migrations are the source of truth. |
-> | §5 weekly roadmap | `docs/roadmap.md` |
-> | §6 coding-agent guidelines | `AGENTS.md` |
->
-> New decisions go in a new ADR, never in this file.
+> This is PennyGate's original project spec, kept unchanged as a record of
+> where the project started. Much of it has since been superseded. For the
+> current design, see the ADR index at `docs/adr/README.md` (which maps each
+> superseded section to its replacement), `docs/roadmap.md`, and `AGENTS.md`.
 
 # Project Spec: LLM Cost-Control & Caching Proxy
 
