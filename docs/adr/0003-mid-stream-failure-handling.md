@@ -1,6 +1,6 @@
 # 0003. Failover before first byte; fail fast mid-stream
 
-- Status: Accepted
+- Status: Accepted; amended by ADR 0006 (error event format)
 - Date: 2026-12-19
 
 ## Context
