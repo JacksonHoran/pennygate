@@ -26,7 +26,8 @@ are noted inline.
   `POST /v1/chat/completions`, non-streaming. *(New: ADR 0006.)*
 - `ProviderAdapter` protocol plus the OpenAI-compatible provider adapter
   (OpenAI and Ollama).
-- Model registry, per-key allowed models and aliases (ADR 0007).
+- Model registry (`model_pricing`: provider, prices, `max_output_tokens`),
+  per-key allowed models and aliases (ADR 0007).
   Aliases are blocked by Q1.
 - `virtual_keys` table (hashed keys, team, budgets, cache settings, allowed
   models) and auth, with each client adapter reading its SDK's key header.
@@ -36,9 +37,12 @@ are noted inline.
   `http://localhost:8000/v1` using a virtual key.
 
 ## M2 — Streaming, cost logging, second provider
-- `stream: true` passthrough with chunk buffering alongside forwarding.
-- Inject `stream_options.include_usage` where the provider supports it.
-- `model_pricing` (with `max_output_tokens`) and `request_logs` tables.
+- Streaming on the OpenAI path: forward chunks as they arrive, buffering
+  alongside for cost and cache.
+- Capture token usage from streams. Each provider adapter requests usage in
+  whatever way its provider supports.
+- `request_logs` table. Cost comes from the M1 model registry
+  (`model_pricing`).
 - Background cost logging off the critical path.
 - Mid-stream failure: SSE error event and partial logging (ADR 0003).
 - Anthropic provider adapter, including stream translation. *(Moved earlier
