@@ -209,10 +209,15 @@ change. Each one links to the ADR that records the reasoning.
   scope. **There is never a global cache.**
 - Every exact-cache Redis key includes the scope. Every pgvector query filters
   on the scope. No exceptions, including in tests and scripts.
-- Never cache: requests with `tools`/`functions`, `n > 1`, or
-  `temperature > virtual_key.max_cacheable_temp` (default `0.0`).
-- Semantic cache is skipped when `len(messages) > 2`. Exact cache still
-  applies to multi-turn requests.
+- These rules are evaluated on the **neutral format**, whatever name the
+  client SDK used for a field. ADR 0002 states them in OpenAI's terms
+  (`tools`/`functions`, `n`, `len(messages) > 2`). They mean the same thing.
+- Never cache: requests that define tools, requests for more than one
+  candidate response, or requests whose temperature is above the key's
+  `max_cacheable_temp` (default `0.0`).
+- Semantic cache applies only to **single-turn** requests: at most a system
+  prompt and one user message. Exact cache still applies to multi-turn
+  requests.
 - Honor `Cache-Control: no-cache` and `X-PennyGate-Cache: bypass`.
 - Cache hits on streaming requests are replayed as simulated SSE in the
   calling SDK's format.
