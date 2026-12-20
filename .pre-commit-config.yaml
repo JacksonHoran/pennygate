@@ -1,0 +1,15 @@
+# Fast checks only. CI runs the full gate sequence (AGENTS.md §9).
+# Hooks call ruff through uv, so the version always matches uv.lock.
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check --fix
+        entry: uv run --frozen ruff check --fix
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: ruff format --check
+        entry: uv run --frozen ruff format --check
+        language: system
+        types: [python]
