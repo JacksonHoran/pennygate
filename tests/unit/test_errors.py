@@ -1,0 +1,79 @@
+"""Unit tests for domain error hierarchy and FastAPI exception handlers."""
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from pennygate.api.errors import register_exception_handlers
+from pennygate.core.errors import (
+    AuthenticationError,
+    BudgetExceededError,
+    InvalidRequestError,
+    PennyGateError,
+    PermissionDeniedError,
+    RateLimitError,
+    UpstreamError,
+)
+
+
+@pytest.mark.parametrize(
+    ("exc_cls", "expected_status", "expected_code"),
+    [
+        (InvalidRequestError, 400, "invalid_request"),
+        (AuthenticationError, 401, "authentication_failed"),
+        (BudgetExceededError, 402, "budget_exceeded"),
+        (PermissionDeniedError, 403, "permission_denied"),
+        (RateLimitError, 429, "rate_limited"),
+        (UpstreamError, 502, "upstream_error"),
+    ],
+)
+def test_domain_error_handler(
+    exc_cls: type[PennyGateError], expected_status: int, expected_code: str
+) -> None:
+    app = FastAPI()
+    register_exception_handlers(app)
+
+    @app.get("/boom")
+    def boom() -> None:
+        raise exc_cls("something went wrong")
+
+    client = TestClient(app, raise_server_exceptions=False)
+    res = client.get("/boom")
+
+    assert res.status_code == expected_status
+    assert res.json() == {
+        "error": {"code": expected_code, "message": "something went wrong"}
+    }
+
+
+def test_unhandled_runtime_error_hides_details() -> None:
+    app = FastAPI()
+    register_exception_handlers(app)
+
+    @app.get("/crash")
+    def crash() -> None:
+        raise RuntimeError("secret detail")
+
+    client = TestClient(app, raise_server_exceptions=False)
+    res = client.get("/crash")
+
+    assert res.status_code == 500
+    assert res.json() == {
+        "error": {"code": "internal_error", "message": "Internal server error"}
+    }
+    assert "secret detail" not in res.text
+
+
+def test_validation_error_returns_400_invalid_request() -> None:
+    app = FastAPI()
+    register_exception_handlers(app)
+
+    @app.get("/items/{item_id}")
+    def read_item(item_id: int) -> dict[str, int]:
+        return {"item_id": item_id}
+
+    client = TestClient(app, raise_server_exceptions=False)
+    res = client.get("/items/not-an-int")
+
+    assert res.status_code == 400
+    assert res.json()["error"]["code"] == "invalid_request"
