@@ -36,11 +36,12 @@ Between the two, PennyGate:
 Reference documents, in order of authority:
 
 1. `AGENTS.md` (this file): rules and process.
-2. `docs/adr/`: accepted architecture decisions. An ADR overrides the spec.
+2. `docs/adr/`: accepted architecture decisions, indexed with their status
+   in `docs/adr/README.md`. An ADR overrides the roadmap and the spec.
 3. `docs/roadmap.md`: milestone order and scope.
 4. `docs/original-spec.md`: the original project spec, kept as history.
-   Never implement from it. It is superseded wherever an ADR, the roadmap or
-   this file says otherwise.
+   **Frozen:** never implement from it and never edit it, its notice
+   included. The ADR index tracks which of its sections are superseded.
 
 ---
 
@@ -67,8 +68,9 @@ Reference documents, in order of authority:
 
 ## 3. Workflow: issue → plan → branch → PR → human merge
 
-1. **Issue.** Every unit of work is a GitHub issue, labelled with its
-   milestone (`M0`…`M6`, see `docs/roadmap.md`). One issue ≈ one PR.
+1. **Issue.** Every unit of work is a GitHub issue, assigned to its GitHub
+   milestone (`M0`…`M6`, see `docs/roadmap.md`) and labelled as below. One
+   issue ≈ one PR.
 2. **Plan first.** Before writing code, post a short plan as a comment on the
    issue: the files you will touch, the approach, the tests you will add, and
    open questions. For anything non-trivial, wait for the maintainer's OK.
@@ -100,6 +102,26 @@ issue.
 **Scope discipline.** Touch only what the issue needs. If you find an
 unrelated problem, open a new issue instead of fixing it in passing.
 
+### Labels
+
+Every issue gets exactly one `type:*` label and one or more `area:*` labels.
+Status labels are added only when they apply.
+
+- **`type:*`** matches the Conventional Commit type of the work: `feature`,
+  `fix`, `docs`, `build`, `ci`, `test`, `refactor`, `perf`.
+- **`area:*`** matches the part of the codebase: `api`, `clients`,
+  `providers`, `routing`, `budgets`, `cache`, `core`, `db`, `infra`,
+  `tooling`.
+- **Status:**
+  - `critical-path`: on the shortest route to the milestone's exit
+    criterion.
+  - `blocked`: waiting on an open question or something outside the repo.
+    Waiting on another issue is recorded as a GitHub "blocked by" link
+    instead.
+  - `needs-decision`: the maintainer must decide before work starts.
+
+Do not create new labels without updating this list in the same PR.
+
 ---
 
 ## 4. Repository layout
@@ -122,9 +144,9 @@ tests/
   integration/       # testcontainers: real pgvector Postgres and Redis
 scripts/             # benchmark and dev utilities
 docs/
-  adr/               # architecture decision records
+  adr/               # architecture decision records; README.md is the index
   roadmap.md
-  original-spec.md   # historical; superseded (see its notice)
+  original-spec.md   # historical and frozen; never edited
 ```
 
 ### Layering rules
@@ -314,7 +336,11 @@ Redis.
 - **Write an ADR** (`docs/adr/NNNN-kebab-title.md`, 10–20 lines: Context,
   Decision, Consequences) for any decision that changes a domain rule, adds
   infrastructure, or departs from the spec. ADRs are never edited after
-  acceptance. A new ADR supersedes an old one and says which.
+  acceptance, except the old ADR's `Status:` line when a new ADR supersedes
+  or amends it. Update `docs/adr/README.md` in the same PR. The process is
+  in that file.
+- **Never edit `docs/original-spec.md`.** Departures from it are tracked in
+  the ADR index.
 - **Update the README** in the same PR as any change to setup, configuration
   or the public API.
 - **Update `.env.example`** in the same PR as any new setting.
