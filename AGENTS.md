@@ -88,7 +88,10 @@ Reference documents, in order of authority:
    *not* verified.
 7. **Human review and merge commit.** PRs merge with a merge commit (squash
    and rebase merges are disabled), so the git graph keeps each branch. The
-   merge commit takes the PR title and body. The branch is deleted after
+   merge commit is a single line: the PR title, with GitHub appending
+   `(#N)`, e.g. `ci: add GitHub Actions quality gates (#16)`. The PR
+   description stays on the PR. Because the PR title becomes `main`'s merge
+   history, it must be a Conventional Commit. The branch is deleted after
    merge.
 
 **Pushing.** Never push to `main`; it is protected and changes only through
