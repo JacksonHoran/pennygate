@@ -1,0 +1,81 @@
+# PennyGate
+
+[![CI](https://github.com/JacksonHoran/pennygate/actions/workflows/ci.yml/badge.svg)](https://github.com/JacksonHoran/pennygate/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](pyproject.toml)
+
+PennyGate is an LLM gateway. It sits between your application and AI
+providers. It controls cost, caches answers, and lets you change providers
+without changes to your code.
+
+> **Status: early development.** The project foundation is in place.
+> PennyGate does not have the gateway features below yet. The
+> [roadmap](docs/roadmap.md) shows the order of the work.
+
+## Features (planned)
+
+- **Any SDK, any provider.** Call PennyGate with the OpenAI, Anthropic, or
+  Google Gemini SDK. PennyGate sends each request to OpenAI, Anthropic,
+  Gemini, or a local Ollama model.
+- **Hard budgets.** Each key has daily and monthly dollar limits. PennyGate
+  stops a request before it can exceed a limit.
+- **Rate limits.** Each key has a token rate limit.
+- **Two-tier cache.** An exact-match cache and a semantic cache answer
+  repeated questions without a provider call. Each team has its own cache.
+- **Failover.** If a provider fails before the response starts, PennyGate
+  sends the request to a fallback model.
+- **Virtual keys.** Applications use PennyGate keys. The real provider keys
+  stay on the server.
+- **Cost logs.** PennyGate records the tokens, cost, and cache result of each
+  request.
+
+## How it works
+
+```
+Your app (OpenAI, Anthropic, or Gemini SDK)
+        │
+        ▼
+PennyGate:  auth → budget and rate limit → cache → routing
+        │
+        ▼
+OpenAI · Anthropic · Google Gemini · Ollama
+```
+
+A client adapter converts each SDK request into one internal format. A
+provider adapter converts that format into the request of the provider. The
+[architecture decision records](docs/adr/README.md) explain each design
+choice.
+
+## Development
+
+Install [uv](https://docs.astral.sh/uv/) and
+[Docker](https://docs.docker.com/get-docker/). Then run:
+
+```bash
+git clone https://github.com/JacksonHoran/pennygate.git
+cd pennygate
+uv sync
+uv run pytest
+```
+
+[CONTRIBUTING.md](CONTRIBUTING.md) gives the full setup and the quality
+checks.
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [AGENTS.md](AGENTS.md) | Project rules for all contributors, human or AI agent |
+| [docs/roadmap.md](docs/roadmap.md) | Milestones and open questions |
+| [docs/adr/](docs/adr/README.md) | Architecture decision records |
+
+## Contributing
+
+Contributions are welcome. Select an
+[open issue](https://github.com/JacksonHoran/pennygate/issues), then read
+[CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). Each issue
+gives its scope and its completion criteria.
+
+## License
+
+PennyGate is licensed under the [Apache License 2.0](LICENSE).
