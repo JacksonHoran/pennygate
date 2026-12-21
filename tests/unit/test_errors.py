@@ -5,15 +5,13 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from pennygate.api.errors import register_exception_handlers
-from pennygate.core.errors import (
-    AuthenticationError,
-    BudgetExceededError,
-    InvalidRequestError,
-    PennyGateError,
-    PermissionDeniedError,
-    RateLimitError,
-    UpstreamError,
-)
+from pennygate.core.errors import AuthenticationError
+from pennygate.core.errors import BudgetExceededError
+from pennygate.core.errors import InvalidRequestError
+from pennygate.core.errors import PennyGateError
+from pennygate.core.errors import PermissionDeniedError
+from pennygate.core.errors import RateLimitError
+from pennygate.core.errors import UpstreamError
 
 
 @pytest.mark.parametrize(
