@@ -107,23 +107,35 @@ unrelated problem, open a new issue instead of fixing it in passing.
 
 ### Labels
 
-Every issue gets exactly one `type:*` label and one or more `area:*` labels.
-Status labels are added only when they apply.
+An issue has **at most two labels**: exactly one `type:*` label, plus at most
+one status label. Too many labels make labels useless.
 
 - **`type:*`** matches the Conventional Commit type of the work: `feature`,
   `fix`, `docs`, `build`, `ci`, `test`, `refactor`, `perf`.
-- **`area:*`** matches the part of the codebase: `api`, `clients`,
-  `providers`, `routing`, `budgets`, `cache`, `core`, `db`, `infra`,
-  `tooling`.
-- **Status:**
-  - `critical-path`: on the shortest route to the milestone's exit
-    criterion.
-  - `blocked`: waiting on an open question or something outside the repo.
-    Waiting on another issue is recorded as a GitHub "blocked by" link
-    instead.
+- **Status (optional, at most one):**
+  - `good first issue`: small and fully specified. Good for a first
+    contribution.
+  - `help wanted`: fully specified and open to contributors.
+  - `blocked`: waiting on an open question or a decision.
   - `needs-decision`: the maintainer must decide before work starts.
 
-Do not create new labels without updating this list in the same PR.
+An issue with no status label is maintainer-owned, usually because it defines
+an interface that other issues build on. Order between issues is recorded in
+each issue's "Depends on" section. Do not create new labels without updating
+this list in the same PR.
+
+### Issue specs
+
+Issues follow `.github/ISSUE_TEMPLATE/task.md`: Context, What to build, Rules,
+Tests, Out of scope, Done when, Depends on, References. An issue labelled
+`good first issue` or `help wanted` must be specific enough that a new
+contributor can start without asking where things go.
+
+### Outside contributors
+
+Contributors without write access fork the repository, push their branch to
+the fork, and open a PR against `main`. Branch names and every other rule in
+this file stay the same. CONTRIBUTING.md gives the commands.
 
 ---
 
