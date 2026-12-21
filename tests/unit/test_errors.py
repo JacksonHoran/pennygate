@@ -1,0 +1,137 @@
+"""Unit tests for domain error hierarchy and FastAPI exception handlers."""
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from pennygate import main
+from pennygate.api.errors import register_exception_handlers
+from pennygate.core import logging as logging_module
+from pennygate.core import settings
+from pennygate.core.errors import AuthenticationError
+from pennygate.core.errors import BudgetExceededError
+from pennygate.core.errors import InvalidRequestError
+from pennygate.core.errors import PennyGateError
+from pennygate.core.errors import PermissionDeniedError
+from pennygate.core.errors import RateLimitError
+from pennygate.core.errors import UpstreamError
+
+
+@pytest.mark.parametrize(
+    ("exc_cls", "expected_status", "expected_code"),
+    [
+        (InvalidRequestError, 400, "invalid_request"),
+        (AuthenticationError, 401, "authentication_failed"),
+        (BudgetExceededError, 402, "budget_exceeded"),
+        (PermissionDeniedError, 403, "permission_denied"),
+        (RateLimitError, 429, "rate_limited"),
+        (UpstreamError, 502, "upstream_error"),
+    ],
+)
+def test_domain_error_handler(
+    exc_cls: type[PennyGateError], expected_status: int, expected_code: str
+) -> None:
+    app = FastAPI()
+    register_exception_handlers(app)
+
+    @app.get("/boom")
+    def boom() -> None:
+        raise exc_cls("something went wrong")
+
+    client = TestClient(app, raise_server_exceptions=False)
+    res = client.get("/boom")
+
+    assert res.status_code == expected_status
+    assert res.json() == {
+        "error": {"code": expected_code, "message": "something went wrong"}
+    }
+
+
+def test_unhandled_runtime_error_hides_details() -> None:
+    app = FastAPI()
+    register_exception_handlers(app)
+
+    @app.get("/crash")
+    def crash() -> None:
+        raise RuntimeError("secret detail")
+
+    client = TestClient(app, raise_server_exceptions=False)
+    res = client.get("/crash")
+
+    assert res.status_code == 500
+    assert res.json() == {
+        "error": {"code": "internal_error", "message": "Internal server error"}
+    }
+    assert "secret detail" not in res.text
+
+
+def test_validation_error_returns_400_invalid_request() -> None:
+    app = FastAPI()
+    register_exception_handlers(app)
+
+    @app.get("/items/{item_id}")
+    def read_item(item_id: int) -> dict[str, int]:
+        return {"item_id": item_id}
+
+    client = TestClient(app, raise_server_exceptions=False)
+    res = client.get("/items/not-an-int")
+
+    assert res.status_code == 400
+    assert res.json()["error"]["code"] == "invalid_request"
+
+
+def test_create_app_renders_domain_errors() -> None:
+    app = main.create_app(settings.Settings(_env_file=None))
+
+    @app.get("/limited")
+    def limited() -> None:
+        raise RateLimitError("slow down")
+
+    client = TestClient(app, raise_server_exceptions=False)
+    res = client.get("/limited")
+
+    assert res.status_code == 429
+    assert res.json() == {
+        "error": {"code": "rate_limited", "message": "slow down"}
+    }
+
+
+def test_unhandled_error_keeps_request_id(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.handler.addFilter(logging_module.RequestIdFilter())
+    app = main.create_app(settings.Settings(_env_file=None))
+
+    @app.get("/crash")
+    def crash() -> None:
+        raise RuntimeError("secret detail")
+
+    client = TestClient(app, raise_server_exceptions=False)
+    res = client.get("/crash", headers={"X-Request-ID": "req-500"})
+
+    assert res.status_code == 500
+    assert res.headers["x-request-id"] == "req-500"
+    logged = [r for r in caplog.records if r.name == "pennygate.api.errors"]
+    assert [getattr(r, "request_id", None) for r in logged] == ["req-500"]
+
+
+def test_base_domain_error_hides_message_and_logs_it(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    app = main.create_app(settings.Settings(_env_file=None))
+
+    @app.get("/base")
+    def base() -> None:
+        raise PennyGateError("db failed: postgresql://user:pass@db")
+
+    client = TestClient(app, raise_server_exceptions=False)
+    res = client.get("/base")
+
+    assert res.status_code == 500
+    assert res.json() == {
+        "error": {"code": "internal_error", "message": "Internal server error"}
+    }
+    logged = [r for r in caplog.records if r.name == "pennygate.api.errors"]
+    assert len(logged) == 1
+    assert isinstance(logged[0].exc_info, tuple)
+    assert "user:pass" in str(logged[0].exc_info[1])
