@@ -49,17 +49,18 @@ choice.
 ## Development
 
 Install [uv](https://docs.astral.sh/uv/) and
-[Docker](https://docs.docker.com/get-docker/). Then run:
+[Docker](https://docs.docker.com/get-docker/). Fork the repository, then
+clone your fork:
 
 ```bash
-git clone https://github.com/JacksonHoran/pennygate.git
+git clone https://github.com/<your-username>/pennygate.git
 cd pennygate
 uv sync
 uv run pytest
 ```
 
-[CONTRIBUTING.md](CONTRIBUTING.md) gives the full setup and the quality
-checks.
+[CONTRIBUTING.md](CONTRIBUTING.md) gives the full setup, the fork workflow,
+and the quality checks.
 
 ## Documentation
 
@@ -71,10 +72,11 @@ checks.
 
 ## Contributing
 
-Contributions are welcome. Select an
-[open issue](https://github.com/JacksonHoran/pennygate/issues), then read
-[CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). Each issue
-gives its scope and its completion criteria.
+Contributions are welcome. Select an issue labelled
+[`good first issue`](https://github.com/JacksonHoran/pennygate/labels/good%20first%20issue)
+or [`help wanted`](https://github.com/JacksonHoran/pennygate/labels/help%20wanted).
+Fork the repository, then follow [CONTRIBUTING.md](CONTRIBUTING.md). Each
+issue gives its scope, its tests, and its completion criteria.
 
 ## License
 
