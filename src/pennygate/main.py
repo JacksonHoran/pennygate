@@ -48,7 +48,9 @@ def create_app(settings: settings_module.Settings | None = None) -> FastAPI:
     app_settings = settings or settings_module.get_settings()
     logging_module.configure_logging(app_settings)
     app.state.settings = app_settings
-    app.add_middleware(middleware.RequestIdMiddleware)
+    # Middleware added later wraps middleware added earlier, so the request
+    # ID must come after the error handlers to cover their log lines.
     errors.register_exception_handlers(app)
+    app.add_middleware(middleware.RequestIdMiddleware)
     app.include_router(health.router)
     return app

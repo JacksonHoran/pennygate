@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from pennygate import main
 from pennygate.api.errors import register_exception_handlers
+from pennygate.core import logging as logging_module
 from pennygate.core import settings
 from pennygate.core.errors import AuthenticationError
 from pennygate.core.errors import BudgetExceededError
@@ -93,3 +94,22 @@ def test_create_app_renders_domain_errors() -> None:
     assert res.json() == {
         "error": {"code": "rate_limited", "message": "slow down"}
     }
+
+
+def test_unhandled_error_keeps_request_id(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.handler.addFilter(logging_module.RequestIdFilter())
+    app = main.create_app(settings.Settings(_env_file=None))
+
+    @app.get("/crash")
+    def crash() -> None:
+        raise RuntimeError("secret detail")
+
+    client = TestClient(app, raise_server_exceptions=False)
+    res = client.get("/crash", headers={"X-Request-ID": "req-500"})
+
+    assert res.status_code == 500
+    assert res.headers["x-request-id"] == "req-500"
+    logged = [r for r in caplog.records if r.name == "pennygate.api.errors"]
+    assert [getattr(r, "request_id", None) for r in logged] == ["req-500"]

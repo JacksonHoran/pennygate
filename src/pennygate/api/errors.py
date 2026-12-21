@@ -6,6 +6,11 @@ from fastapi import FastAPI
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.types import ASGIApp
+from starlette.types import Message
+from starlette.types import Receive
+from starlette.types import Scope
+from starlette.types import Send
 
 from pennygate.core.errors import PennyGateError
 
@@ -37,17 +42,66 @@ def register_exception_handlers(app: FastAPI) -> None:
             content={"error": {"code": "invalid_request", "message": str(exc)}},
         )
 
-    @app.exception_handler(Exception)
-    async def unhandled_error_handler(
-        request: Request, exc: Exception
-    ) -> JSONResponse:
-        logger.exception("Unhandled exception")
-        return JSONResponse(
-            status_code=500,
-            content={
-                "error": {
-                    "code": "internal_error",
-                    "message": "Internal server error",
-                }
-            },
-        )
+    # Not @app.exception_handler(Exception): Starlette runs that handler in
+    # ServerErrorMiddleware, outside every user middleware, so the request
+    # ID would be gone from both the log line and the response.
+    app.add_middleware(UnhandledErrorMiddleware)
+
+
+class UnhandledErrorMiddleware:
+    """Turns unexpected exceptions into a generic 500 response.
+
+    Must sit inside ``RequestIdMiddleware`` so the log line and the
+    response both carry the request ID.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        """Wraps an ASGI application.
+
+        Args:
+            app: The next application in the stack.
+        """
+        self.app = app
+
+    async def __call__(
+        self, scope: Scope, receive: Receive, send: Send
+    ) -> None:
+        """Calls the wrapped app and renders any unexpected exception.
+
+        Args:
+            scope: The ASGI connection scope.
+            receive: The ASGI receive channel.
+            send: The ASGI send channel.
+
+        Raises:
+            Exception: Re-raised when the response has already started,
+                since a second response cannot be sent.
+        """
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        response_started = False
+
+        async def tracking_send(message: Message) -> None:
+            nonlocal response_started
+            if message["type"] == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, tracking_send)
+        except Exception:
+            if response_started:
+                raise
+            logger.exception("Unhandled exception")
+            response = JSONResponse(
+                status_code=500,
+                content={
+                    "error": {
+                        "code": "internal_error",
+                        "message": "Internal server error",
+                    }
+                },
+            )
+            await response(scope, receive, send)
