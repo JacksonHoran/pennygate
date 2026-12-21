@@ -4,7 +4,9 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from pennygate import main
 from pennygate.api.errors import register_exception_handlers
+from pennygate.core import settings
 from pennygate.core.errors import AuthenticationError
 from pennygate.core.errors import BudgetExceededError
 from pennygate.core.errors import InvalidRequestError
@@ -75,3 +77,19 @@ def test_validation_error_returns_400_invalid_request() -> None:
 
     assert res.status_code == 400
     assert res.json()["error"]["code"] == "invalid_request"
+
+
+def test_create_app_renders_domain_errors() -> None:
+    app = main.create_app(settings.Settings(_env_file=None))
+
+    @app.get("/limited")
+    def limited() -> None:
+        raise RateLimitError("slow down")
+
+    client = TestClient(app, raise_server_exceptions=False)
+    res = client.get("/limited")
+
+    assert res.status_code == 429
+    assert res.json() == {
+        "error": {"code": "rate_limited", "message": "slow down"}
+    }
