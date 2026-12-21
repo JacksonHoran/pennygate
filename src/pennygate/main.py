@@ -6,6 +6,8 @@ from collections.abc import AsyncIterator
 from fastapi import FastAPI
 
 from pennygate.api import health
+from pennygate.api import middleware
+from pennygate.core import logging as logging_module
 from pennygate.core import settings as settings_module
 
 
@@ -42,6 +44,9 @@ def create_app(settings: settings_module.Settings | None = None) -> FastAPI:
         redoc_url=None,
         openapi_url=None,
     )
-    app.state.settings = settings or settings_module.get_settings()
+    app_settings = settings or settings_module.get_settings()
+    logging_module.configure_logging(app_settings)
+    app.state.settings = app_settings
+    app.add_middleware(middleware.RequestIdMiddleware)
     app.include_router(health.router)
     return app
