@@ -59,6 +59,14 @@ uv sync
 uv run pytest
 ```
 
+Copy `.env.example` to `.env` to change settings, then start the API and
+check that it is up:
+
+```bash
+uv run uvicorn pennygate.main:create_app --factory
+curl http://localhost:8000/healthz
+```
+
 [CONTRIBUTING.md](CONTRIBUTING.md) gives the full setup, the fork workflow,
 and the quality checks.
 
