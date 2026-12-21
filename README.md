@@ -67,6 +67,13 @@ uv run uvicorn pennygate.main:create_app --factory
 curl http://localhost:8000/healthz
 ```
 
+To run the full stack (API, PostgreSQL with pgvector, and Redis) in Docker:
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
 [CONTRIBUTING.md](CONTRIBUTING.md) gives the full setup, the fork workflow,
 and the quality checks.
 
