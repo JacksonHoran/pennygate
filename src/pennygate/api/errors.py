@@ -17,6 +17,18 @@ from pennygate.core.errors import PennyGateError
 logger = logging.getLogger(__name__)
 
 
+def _internal_error_response() -> JSONResponse:
+    return JSONResponse(
+        status_code=500,
+        content={
+            "error": {
+                "code": "internal_error",
+                "message": "Internal server error",
+            }
+        },
+    )
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     """Register domain, validation, and fallback exception handlers on the app.
 
@@ -28,6 +40,9 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def pennygate_error_handler(
         request: Request, exc: PennyGateError
     ) -> JSONResponse:
+        if exc.status_code == 500:
+            logger.error("Unhandled domain error", exc_info=exc)
+            return _internal_error_response()
         return JSONResponse(
             status_code=exc.status_code,
             content={"error": {"code": exc.code, "message": exc.message}},
@@ -95,13 +110,4 @@ class UnhandledErrorMiddleware:
             if response_started:
                 raise
             logger.exception("Unhandled exception")
-            response = JSONResponse(
-                status_code=500,
-                content={
-                    "error": {
-                        "code": "internal_error",
-                        "message": "Internal server error",
-                    }
-                },
-            )
-            await response(scope, receive, send)
+            await _internal_error_response()(scope, receive, send)

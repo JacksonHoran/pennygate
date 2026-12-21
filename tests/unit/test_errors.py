@@ -113,3 +113,25 @@ def test_unhandled_error_keeps_request_id(
     assert res.headers["x-request-id"] == "req-500"
     logged = [r for r in caplog.records if r.name == "pennygate.api.errors"]
     assert [getattr(r, "request_id", None) for r in logged] == ["req-500"]
+
+
+def test_base_domain_error_hides_message_and_logs_it(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    app = main.create_app(settings.Settings(_env_file=None))
+
+    @app.get("/base")
+    def base() -> None:
+        raise PennyGateError("db failed: postgresql://user:pass@db")
+
+    client = TestClient(app, raise_server_exceptions=False)
+    res = client.get("/base")
+
+    assert res.status_code == 500
+    assert res.json() == {
+        "error": {"code": "internal_error", "message": "Internal server error"}
+    }
+    logged = [r for r in caplog.records if r.name == "pennygate.api.errors"]
+    assert len(logged) == 1
+    assert isinstance(logged[0].exc_info, tuple)
+    assert "user:pass" in str(logged[0].exc_info[1])
