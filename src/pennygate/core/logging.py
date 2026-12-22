@@ -4,8 +4,11 @@ import contextvars
 import datetime
 import json
 import logging
+import re
 import sys
+import types
 import typing
+from collections.abc import Iterator
 
 from pennygate.core import settings as settings_module
 
@@ -17,6 +20,33 @@ request_id_var: contextvars.ContextVar[str | None] = contextvars.ContextVar(
 # app factory runs. Routing them through the root handler keeps every line
 # JSON.
 _UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access")
+
+
+# Starts the part of a PostgreSQL error that quotes row values.
+_DETAIL = "DETAIL:  "
+_REDACTED_DETAIL = f"{_DETAIL}[redacted]"
+
+type _ExcInfo = (
+    tuple[type[BaseException], BaseException, types.TracebackType | None]
+    | tuple[None, None, None]
+)
+
+
+def _related_exceptions(
+    error: BaseException | None,
+) -> Iterator[BaseException]:
+    """Yields an exception and every exception its traceback can show."""
+    pending = [error]
+    seen: set[int] = set()
+    while pending:
+        current = pending.pop()
+        if current is None or id(current) in seen:
+            continue
+        seen.add(id(current))
+        yield current
+        pending += [current.__cause__, current.__context__]
+        if isinstance(current, BaseExceptionGroup):
+            pending += current.exceptions
 
 
 class RequestIdFilter(logging.Filter):
@@ -36,7 +66,13 @@ class RequestIdFilter(logging.Filter):
 
 
 class JsonFormatter(logging.Formatter):
-    """Formats each record as one JSON object on a single line."""
+    """Formats each record as one JSON object on a single line.
+
+    PostgreSQL quotes row values in the ``DETAIL`` line of its errors. Those
+    values can be key hashes or prompt text, so they are redacted. A value
+    can hold line breaks or look like the text that follows it, so the rest
+    of that error's message is dropped too, including any hint and SQL.
+    """
 
     def format(self, record: logging.LogRecord) -> str:
         """Renders a record as JSON.
@@ -56,12 +92,37 @@ class JsonFormatter(logging.Formatter):
             "timestamp": timestamp.isoformat(timespec="milliseconds"),
             "level": record.levelname,
             "logger": record.name,
-            "message": record.getMessage(),
+            "message": self._redact_message(record.getMessage()),
             "request_id": getattr(record, "request_id", None),
         }
         if record.exc_info:
             payload["exc_info"] = self.formatException(record.exc_info)
         return json.dumps(payload, default=str)
+
+    def formatException(self, ei: _ExcInfo) -> str:  # noqa: N802  # stdlib name
+        """Renders a traceback without PostgreSQL's error details.
+
+        Args:
+            ei: The exception info of the record.
+
+        Returns:
+            The traceback, including chained exceptions.
+        """
+        text = super().formatException(ei)
+        for error in _related_exceptions(ei[1]):
+            _, found, detail = str(error).partition(_DETAIL)
+            if found:
+                # Tracebacks of exception groups indent every line.
+                pattern = r"\n[ |]*".join(
+                    re.escape(line) for line in (found + detail).split("\n")
+                )
+                text = re.sub(pattern, _REDACTED_DETAIL, text)
+        return text
+
+    @staticmethod
+    def _redact_message(message: str) -> str:
+        before, found, _ = message.partition(_DETAIL)
+        return before + _REDACTED_DETAIL if found else message
 
 
 class _PennyGateHandler(logging.StreamHandler[typing.TextIO]):

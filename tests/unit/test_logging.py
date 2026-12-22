@@ -1,6 +1,7 @@
 import json
 import logging
 import re
+from collections.abc import Callable
 
 import pytest
 from fastapi import FastAPI
@@ -100,3 +101,80 @@ def test_json_formatter_emits_one_object_per_line(
     assert entry["level"] == "INFO"
     assert entry["logger"] == _LOGGER_NAME
     assert entry["timestamp"].endswith("+00:00")
+
+
+# Holds a line break and text that looks like the end of the detail.
+_ROW_VALUE = "row-value-1\n[SQL: row-value-2]\nHINT:  row-value-3"
+
+
+class _DriverError(Exception):
+    """Formats itself like an asyncpg error."""
+
+    def __str__(self) -> str:
+        return (
+            'duplicate key value violates unique constraint "uq_t_k"\n'
+            f"DETAIL:  Key (k)=({_ROW_VALUE}) already exists."
+        )
+
+
+def _raise_wrapped_driver_error() -> None:
+    try:
+        raise _DriverError
+    except _DriverError as error:
+        raise RuntimeError(f"(Wrapper) {error}\n[SQL: INSERT]") from error
+
+
+def _raise_unrelated_error_while_handling() -> None:
+    try:
+        _raise_wrapped_driver_error()
+    except RuntimeError:
+        raise ValueError("cleanup failed")  # noqa: B904  # implicit chain
+
+
+def _raise_in_group() -> None:
+    try:
+        _raise_wrapped_driver_error()
+    except RuntimeError as error:
+        raise ExceptionGroup("tasks failed", [error]) from None
+
+
+@pytest.mark.parametrize(
+    "fail",
+    [
+        _raise_wrapped_driver_error,
+        _raise_unrelated_error_while_handling,
+        _raise_in_group,
+    ],
+)
+def test_postgres_detail_is_redacted_in_exception_chain(
+    capsys: pytest.CaptureFixture[str], fail: Callable[[], None]
+) -> None:
+    logging_module.configure_logging(settings.Settings(_env_file=None))
+
+    try:
+        fail()
+    except Exception:
+        logging.getLogger(_LOGGER_NAME).exception("query failed")
+
+    exc_info = json.loads(capsys.readouterr().out)["exc_info"]
+    assert "row-value" not in exc_info
+    assert exc_info.count("DETAIL:  [redacted]") == 2
+    assert "_DriverError: duplicate key value violates" in exc_info
+    assert "RuntimeError: (Wrapper) duplicate key value" in exc_info
+    assert exc_info.count('"uq_t_k"') == 2
+    assert "in _raise_wrapped_driver_error" in exc_info
+
+
+@pytest.mark.parametrize("template", ["failed: %s", "failed: %r"])
+def test_postgres_detail_is_redacted_in_log_message(
+    capsys: pytest.CaptureFixture[str], template: str
+) -> None:
+    logging_module.configure_logging(settings.Settings(_env_file=None))
+
+    logging.getLogger(_LOGGER_NAME).error(
+        template, RuntimeError(str(_DriverError()))
+    )
+
+    message = json.loads(capsys.readouterr().out)["message"]
+    assert "row-value" not in message
+    assert "duplicate key value violates unique constraint" in message
