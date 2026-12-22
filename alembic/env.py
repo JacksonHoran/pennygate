@@ -11,7 +11,7 @@ from pennygate.core import logging as logging_module
 from pennygate.core import settings as settings_module
 from pennygate.db import base
 
-# The URL goes straight to the engine, not through alembic.ini options:
+# The URL goes straight to the engine, not through Alembic's options:
 # those treat "%" as interpolation, which breaks URL-escaped passwords.
 _settings = settings_module.get_settings()
 _database_url = _settings.database_url.get_secret_value()
