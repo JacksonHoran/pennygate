@@ -59,10 +59,12 @@ uv sync
 uv run pytest
 ```
 
-Copy `.env.example` to `.env` to change settings, then start the API and
-check that it is up:
+Copy `.env.example` to `.env`. The API needs this file, because
+`PENNYGATE_DATABASE_URL` has no default. Then start the API and check that it
+is up:
 
 ```bash
+cp .env.example .env
 uv run uvicorn pennygate.main:create_app --factory
 curl http://localhost:8000/healthz
 ```
@@ -72,6 +74,13 @@ To run the full stack (API, PostgreSQL with pgvector, and Redis) in Docker:
 ```bash
 cp .env.example .env
 docker compose up --build
+```
+
+PennyGate does not apply database migrations at startup. Apply them from your
+machine while PostgreSQL is running:
+
+```bash
+uv run alembic upgrade head
 ```
 
 [CONTRIBUTING.md](CONTRIBUTING.md) gives the full setup, the fork workflow,

@@ -7,8 +7,11 @@ license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
+    "alembic>=1.20.1",
+    "asyncpg>=0.32.0",
     "fastapi>=0.168.3",
     "pydantic-settings>=2.16.4",
+    "sqlalchemy[asyncio]>=2.1.10",
     "uvicorn[standard]>=0.58.0",
 ]
 
@@ -18,7 +21,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
-    "httpx>=0.29.0",
+    "httpx2>=2.18.1",
     "mypy>=2.5.0",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
@@ -32,6 +35,8 @@ dev = [
 line-length = 80
 target-version = "py312"
 exclude = ["alembic/versions"]
+# Pre-commit passes file names, which would otherwise bypass the exclusion.
+force-exclude = true
 
 [tool.ruff.format]
 quote-style = "double"
@@ -48,6 +53,8 @@ convention = "google"
 [tool.ruff.lint.isort]
 force-single-line = true
 order-by-type = true
+# The alembic/ migrations directory would make the package look first-party.
+known-third-party = ["alembic"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**/*.py" = ["D"]
