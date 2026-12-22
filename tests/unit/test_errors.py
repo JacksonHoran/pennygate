@@ -80,6 +80,34 @@ def test_validation_error_returns_400_invalid_request() -> None:
     assert res.json()["error"]["code"] == "invalid_request"
 
 
+def test_unknown_path_returns_not_found_envelope() -> None:
+    app = main.create_app(settings.Settings(_env_file=None))
+
+    client = TestClient(app, raise_server_exceptions=False)
+    res = client.get("/no-such-path")
+
+    assert res.status_code == 404
+    assert res.json() == {
+        "error": {"code": "not_found", "message": "Not Found"}
+    }
+
+
+def test_wrong_method_returns_envelope_and_allow_header() -> None:
+    app = main.create_app(settings.Settings(_env_file=None))
+
+    client = TestClient(app, raise_server_exceptions=False)
+    res = client.post("/healthz")
+
+    assert res.status_code == 405
+    assert res.headers["allow"] == "GET"
+    assert res.json() == {
+        "error": {
+            "code": "method_not_allowed",
+            "message": "Method Not Allowed",
+        }
+    }
+
+
 def test_create_app_renders_domain_errors() -> None:
     app = main.create_app(settings.Settings(_env_file=None))
 

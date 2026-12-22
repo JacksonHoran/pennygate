@@ -1,11 +1,13 @@
 """FastAPI exception handlers for PennyGate."""
 
+import http
 import logging
 
 from fastapi import FastAPI
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp
 from starlette.types import Message
 from starlette.types import Receive
@@ -30,7 +32,7 @@ def _internal_error_response() -> JSONResponse:
 
 
 def register_exception_handlers(app: FastAPI) -> None:
-    """Register domain, validation, and fallback exception handlers on the app.
+    """Register domain, validation, HTTP, and fallback exception handlers.
 
     Args:
         app: The FastAPI application instance.
@@ -55,6 +57,19 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=400,
             content={"error": {"code": "invalid_request", "message": str(exc)}},
+        )
+
+    # Starlette's class, not FastAPI's subclass: the router raises it for
+    # unknown paths and wrong methods.
+    @app.exception_handler(HTTPException)
+    async def http_exception_handler(
+        request: Request, exc: HTTPException
+    ) -> JSONResponse:
+        code = http.HTTPStatus(exc.status_code).name.lower()
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"error": {"code": code, "message": exc.detail}},
+            headers=exc.headers,
         )
 
     # Not @app.exception_handler(Exception): Starlette runs that handler in
