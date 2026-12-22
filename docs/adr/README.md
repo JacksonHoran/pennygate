@@ -15,6 +15,7 @@ from the original spec. They outrank `docs/roadmap.md` and
 | [0005](0005-provider-adapter-architecture.md) | Provider-agnostic core via adapters | Superseded by 0006 |
 | [0006](0006-two-sided-adapters.md) | Two-sided adapters and a neutral internal format | Accepted |
 | [0007](0007-model-routing.md) | Model routing: registry, allowed models and aliases | Accepted |
+| [0008](0008-admin-credential-and-alias-scope.md) | Static admin token and per-team model aliases | Accepted |
 
 ## Changes from the original spec
 

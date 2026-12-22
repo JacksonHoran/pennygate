@@ -27,12 +27,11 @@ are noted inline.
 - `ProviderAdapter` protocol plus the OpenAI-compatible provider adapter
   (OpenAI and Ollama).
 - Model registry (`model_pricing`: provider, prices, `max_output_tokens`),
-  per-key allowed models and aliases (ADR 0007).
-  Aliases are blocked by Q1.
+  per-key allowed models (ADR 0007) and per-team aliases (ADR 0008).
 - `virtual_keys` table (hashed keys, team, budgets, cache settings, allowed
   models) and auth, with each client adapter reading its SDK's key header.
-- Admin API: create, list and revoke keys, behind an admin credential.
-  *(New: not in spec.)* Blocked by Q1.
+- Admin API: create, list and revoke keys, behind the static admin
+  token (ADR 0008). *(New: not in spec.)*
 - **Exit:** the official OpenAI Python SDK works against
   `http://localhost:8000/v1` using a virtual key.
 
@@ -102,14 +101,12 @@ are noted inline.
 ## Open questions
 
 Each question names the work it blocks. It must be resolved, usually as an
-ADR, before that work starts. Questions are ordered by the milestone they
-block.
+ADR, before that work starts. Question numbers never change, so they do not
+follow milestone order.
 
-### Q1. Admin credential, aliases and fallback configuration (blocks M1, M4)
-What form the admin credential takes (a static env secret is simplest), and
-whether model aliases (ADR 0007) are defined per key or per team. These block
-M1. Where fallback chains are configured, per key or per model, blocks M4
-failover.
+### Q1. Fallback configuration (blocks M4)
+Where fallback chains are configured: per key or per model. The other parts of
+this question, the admin credential and alias scope, are decided in ADR 0008.
 
 ### Q2. End-customer cache isolation (blocks the M3 exact-cache issue and M5)
 
