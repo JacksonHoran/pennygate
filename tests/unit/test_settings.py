@@ -1,3 +1,6 @@
+import pathlib
+
+import pydantic
 import pytest
 
 from pennygate.core import settings
@@ -19,3 +22,33 @@ def test_settings_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert loaded.environment == "dev"
     assert loaded.log_level == "INFO"
+
+
+def test_settings_requires_database_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("PENNYGATE_DATABASE_URL")
+
+    with pytest.raises(pydantic.ValidationError, match="database_url"):
+        settings.Settings(_env_file=None)
+
+
+def test_settings_repr_hides_database_password() -> None:
+    loaded = settings.Settings(_env_file=None)
+
+    assert "db-password" in loaded.database_url.get_secret_value()
+    assert "db-password" not in repr(loaded)
+
+
+def test_settings_error_hides_other_values_from_env_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    monkeypatch.delenv("PENNYGATE_DATABASE_URL")
+    env_file = tmp_path / ".env"
+    env_file.write_text("PENNYGATE_DATABSE_URL=hunter2\n")
+
+    with pytest.raises(pydantic.ValidationError) as error:
+        settings.Settings(_env_file=env_file)
+
+    assert "database_url" in str(error.value)
+    assert "hunter2" not in str(error.value)

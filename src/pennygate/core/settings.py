@@ -2,6 +2,7 @@
 
 import functools
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings
 from pydantic_settings import SettingsConfigDict
 
@@ -17,16 +18,21 @@ class Settings(BaseSettings):
         environment: Deployment environment name, such as ``dev`` or
             ``prod``.
         log_level: Minimum level of log records to emit.
+        database_url: SQLAlchemy URL of the PostgreSQL database, using the
+            ``postgresql+asyncpg`` driver. Required. Secret, because it
+            contains the database password.
     """
 
     model_config = SettingsConfigDict(
         env_prefix="PENNYGATE_",
         env_file=".env",
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
     environment: str = "dev"
     log_level: str = "INFO"
+    database_url: SecretStr
 
 
 @functools.lru_cache
@@ -36,4 +42,4 @@ def get_settings() -> Settings:
     Returns:
         The application settings.
     """
-    return Settings()
+    return Settings()  # type: ignore[call-arg]  # read from the environment

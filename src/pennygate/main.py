@@ -10,14 +10,16 @@ from pennygate.api import health
 from pennygate.api import middleware
 from pennygate.core import logging as logging_module
 from pennygate.core import settings as settings_module
+from pennygate.db import session as db_session
 
 
 @contextlib.asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Creates and closes clients shared across requests.
 
-    Empty for now. Later issues create the DB engine, Redis and httpx
-    clients here.
+    Creates the database engine, which connects on first use, so the app
+    starts even when PostgreSQL is down. Later issues add the Redis and
+    httpx clients here.
 
     Args:
         app: The application being started.
@@ -25,7 +27,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     Yields:
         Control to the running application.
     """
-    yield
+    engine = db_session.create_engine(app.state.settings)
+    app.state.db_engine = engine
+    app.state.db_sessionmaker = db_session.create_sessionmaker(engine)
+    try:
+        yield
+    finally:
+        await engine.dispose()
 
 
 def create_app(settings: settings_module.Settings | None = None) -> FastAPI:
