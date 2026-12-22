@@ -64,3 +64,35 @@ def test_settings_error_hides_other_values_from_env_file(
 
     assert "database_url" in str(error.value)
     assert "hunter2" not in str(error.value)
+
+
+def test_settings_accepts_asyncpg_database_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    url = "postgresql+asyncpg://user:s3cret@db.internal:5432/pennygate"
+    monkeypatch.setenv("PENNYGATE_DATABASE_URL", url)
+
+    loaded = settings.Settings(_env_file=None)
+
+    assert loaded.database_url.get_secret_value() == url
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "postgresql://user:s3cret@db.internal:5432/pennygate",
+        "postgresql+psycopg://user:s3cret@db.internal:5432/pennygate",
+        "POSTGRESQL+ASYNC://user:s3cret@db.internal:5432/pennygate",
+        "not a url s3cret",
+    ],
+)
+def test_settings_rejects_database_url_without_asyncpg_prefix(
+    monkeypatch: pytest.MonkeyPatch, url: str
+) -> None:
+    monkeypatch.setenv("PENNYGATE_DATABASE_URL", url)
+
+    with pytest.raises(pydantic.ValidationError) as error:
+        settings.Settings(_env_file=None)
+
+    assert "`postgresql+asyncpg://` is required" in str(error.value)
+    assert "s3cret" not in str(error.value)
