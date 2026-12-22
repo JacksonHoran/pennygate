@@ -21,12 +21,15 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "anyio>=4.16.0",
     "httpx2>=2.18.1",
     "mypy>=2.5.0",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
+    "redis>=8.2.1",
     "ruff>=0.17.8",
+    "testcontainers[postgres,redis]>=4.15.0",
 ]
 
 # --- Ruff: Google Python Style Guide -----------------------------------------

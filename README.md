@@ -59,6 +59,13 @@ uv sync
 uv run pytest
 ```
 
+The integration tests start PostgreSQL and Redis in Docker. If Docker is not
+running, run only the unit tests:
+
+```bash
+uv run pytest -m "not integration"
+```
+
 Copy `.env.example` to `.env`. The API needs this file, because
 `PENNYGATE_DATABASE_URL` has no default. Then start the API and check that it
 is up:
