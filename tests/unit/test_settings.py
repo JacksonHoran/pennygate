@@ -33,6 +33,18 @@ def test_settings_requires_database_url(
         settings.Settings(_env_file=None)
 
 
+def test_settings_reads_env_file_in_docker_folder(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    monkeypatch.delenv("PENNYGATE_LOG_LEVEL", raising=False)
+    monkeypatch.chdir(tmp_path)
+    env_file = tmp_path / "docker" / ".env"
+    env_file.parent.mkdir()
+    env_file.write_text("PENNYGATE_LOG_LEVEL=DEBUG\n")
+
+    assert settings.Settings().log_level == "DEBUG"
+
+
 def test_settings_repr_hides_database_password() -> None:
     loaded = settings.Settings(_env_file=None)
 

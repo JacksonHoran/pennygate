@@ -1,10 +1,16 @@
 # Local stack: API, PostgreSQL with pgvector, and Redis.
-# Run `cp .env.example .env`, then `docker compose up --build`.
-# Every secret comes from .env; none is written here.
+# From the repository root, run `cp docker/.env.example docker/.env`, then
+# `docker compose -f docker/docker-compose.yml up --build`.
+# Every secret comes from docker/.env; none is written here.
+
+# Without a name, Compose would use this folder's: "docker".
+name: pennygate
 
 services:
   api:
-    build: .
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
     ports:
       - "127.0.0.1:8000:8000"
     env_file: .env

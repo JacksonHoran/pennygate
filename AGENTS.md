@@ -56,8 +56,9 @@ Reference documents, in order of authority:
    failing assertions, or use `--no-verify`. Fix the cause or stop and ask.
 4. **No live provider calls in tests.** All upstream HTTP is mocked with
    `respx`. The test suite must run offline with no API keys.
-5. **No secrets in the repo.** Real keys live only in `.env` (git-ignored).
-   `.env.example` documents every setting with placeholder values.
+5. **No secrets in the repo.** Real keys live only in `docker/.env`
+   (git-ignored). `docker/.env.example` documents every setting with
+   placeholder values.
 6. **Non-blocking critical path.** Never await a PostgreSQL write, an
    embedding computation, or a cache write before the client gets its
    response, unless an ADR says otherwise.
@@ -157,6 +158,7 @@ alembic/             # migrations (versions/ is excluded from lint/types)
 tests/
   unit/              # fast, no containers, upstream mocked with respx
   integration/       # testcontainers: real pgvector Postgres and Redis
+docker/              # Dockerfile, Compose stack and .env.example
 scripts/             # benchmark and dev utilities
 docs/
   adr/               # architecture decision records; README.md is the index
@@ -346,8 +348,8 @@ uv run pytest --cov=src --cov-fail-under=80
 `pre-commit` runs fast checks only (`ruff check --fix`,
 `ruff format --check`). It does not replace the full sequence above.
 
-Local stack: `docker compose up` starts the API, PostgreSQL (pgvector) and
-Redis.
+Local stack: `docker compose -f docker/docker-compose.yml up` starts the API,
+PostgreSQL (pgvector) and Redis.
 
 ---
 
@@ -363,7 +365,7 @@ Redis.
   the ADR index.
 - **Update the README** in the same PR as any change to setup, configuration
   or the public API.
-- **Update `.env.example`** in the same PR as any new setting.
+- **Update `docker/.env.example`** in the same PR as any new setting.
 - **Update this file** when a rule changes. Rule changes are their own PR,
   titled `docs(agents): ...`.
 
@@ -392,6 +394,6 @@ A change is done when **all** of the following hold:
 - [ ] Every gate in section 9 passes locally and in CI.
 - [ ] New behaviour has tests, and bug fixes have regression tests.
 - [ ] Domain rules (section 5) are upheld, with no new exceptions.
-- [ ] Docs are updated: README, `.env.example`, an ADR if needed.
+- [ ] Docs are updated: README, `docker/.env.example`, an ADR if needed.
 - [ ] The PR description states what was verified and what was not.
 - [ ] The human maintainer has reviewed and merged it.

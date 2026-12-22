@@ -66,12 +66,12 @@ running, run only the unit tests:
 uv run pytest -m "not integration"
 ```
 
-Copy `.env.example` to `.env`. The API needs this file, because
-`PENNYGATE_DATABASE_URL` has no default. Then start the API and check that it
-is up:
+Copy `docker/.env.example` to `docker/.env`. The API needs this file, because
+`PENNYGATE_DATABASE_URL` has no default. Then start the API from the
+repository root and check that it is up:
 
 ```bash
-cp .env.example .env
+cp docker/.env.example docker/.env
 uv run uvicorn pennygate.main:create_app --factory
 curl http://localhost:8000/healthz
 ```
@@ -79,8 +79,8 @@ curl http://localhost:8000/healthz
 To run the full stack (API, PostgreSQL with pgvector, and Redis) in Docker:
 
 ```bash
-cp .env.example .env
-docker compose up --build
+cp docker/.env.example docker/.env
+docker compose -f docker/docker-compose.yml up --build
 ```
 
 PennyGate does not apply database migrations at startup. Apply them from your
