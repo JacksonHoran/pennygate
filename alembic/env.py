@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from pennygate.core import logging as logging_module
 from pennygate.core import settings as settings_module
 from pennygate.db import base
+from pennygate.db import models  # noqa: F401  # adds the tables to the metadata
 
 # The URL goes straight to the engine, not through Alembic's options:
 # those treat "%" as interpolation, which breaks URL-escaped passwords.
