@@ -69,6 +69,13 @@ python_version = "3.12"
 strict = true
 exclude = ["alembic/versions"]
 
+# --- Alembic -----------------------------------------------------------------
+
+# The database URL is not set here: alembic/env.py reads it from
+# PENNYGATE_DATABASE_URL.
+[tool.alembic]
+script_location = "%(here)s/alembic"
+
 # --- Pytest and coverage -----------------------------------------------------
 
 [tool.pytest.ini_options]

@@ -1,4 +1,4 @@
-"""Application settings, read from the environment and an optional .env."""
+"""Application settings, from the environment or an optional docker/.env."""
 
 import functools
 
@@ -11,7 +11,8 @@ class Settings(BaseSettings):
     """PennyGate configuration.
 
     Every field is read from an environment variable named
-    ``PENNYGATE_<FIELD>``, or from a ``.env`` file in the working directory.
+    ``PENNYGATE_<FIELD>``, or from ``docker/.env``, relative to the working
+    directory. Docker Compose reads the same file.
     This is the only place in the codebase that reads the environment.
 
     Attributes:
@@ -25,7 +26,7 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(
         env_prefix="PENNYGATE_",
-        env_file=".env",
+        env_file="docker/.env",
         extra="ignore",
         hide_input_in_errors=True,
     )

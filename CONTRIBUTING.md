@@ -48,6 +48,11 @@ You work in your own fork. You do not clone or push to the main repository.
    uv run pytest                # sanity check (Docker must be running)
    ```
 
+If your clone still has a `.env` in the root, move it to `docker/.env`. If its
+folder is not named `pennygate`, the local stack also starts with a new, empty
+database, so apply the migrations again (see the
+[README](README.md#development)).
+
 There is no `requirements.txt`. `uv.lock` is the single source of truth for
 dependency versions. If a platform ever needs a requirements file, generate it
 with `uv export`. Never maintain one by hand.
@@ -66,7 +71,7 @@ uv run pytest --cov=src --cov-fail-under=80
 
 The integration tests in `tests/integration/` start their own PostgreSQL and
 Redis containers, so Docker must be running. They do not touch the databases
-in your `.env` or the `docker compose` stack. To run one group of tests:
+in your `docker/.env` or the `docker compose` stack. To run one group of tests:
 
 ```bash
 uv run pytest -m integration          # needs Docker

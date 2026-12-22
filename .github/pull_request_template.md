@@ -24,7 +24,7 @@ Closes #
 
 ## Docs
 - [ ] README updated (or not needed)
-- [ ] `.env.example` updated (or not needed)
+- [ ] `docker/.env.example` updated (or not needed)
 - [ ] ADR added (or not needed)
 
 ## New dependencies
