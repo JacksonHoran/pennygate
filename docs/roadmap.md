@@ -10,15 +10,16 @@ are noted inline.
 ---
 
 ## M0 — Repository foundation
-- `pyproject.toml` (uv, ruff, mypy, pytest config), `uv.lock`, `.env.example`.
+- `pyproject.toml` (uv, ruff, mypy, pytest config), `uv.lock`,
+  `docker/.env.example`.
 - `pre-commit` config and GitHub Actions CI running the full gate sequence.
 - Branch protection on `main`: PR required, CI required.
-- `docker-compose.yml`: API, `pgvector/pgvector:pg16`, Redis.
+- `docker/docker-compose.yml`: API, `pgvector/pgvector:pg16`, Redis.
 - App factory with `GET /healthz`, settings, structured JSON logging,
   domain error hierarchy and its HTTP handler.
 - Alembic set up. Session-scoped testcontainers fixtures in `conftest.py`.
-- **Exit:** CI is green on a skeleton app, and `docker compose up` serves
-  `/healthz`.
+- **Exit:** CI is green on a skeleton app, and the Docker Compose stack
+  serves `/healthz`.
 
 ## M1 — Two-sided adapters, routing and virtual keys
 - PennyGate's neutral internal format in `schemas/` (ADR 0006).
@@ -93,8 +94,8 @@ are noted inline.
   upstream that reports hit rates, latency and dollars saved. Blocked by Q4.
 - README: architecture diagram, quick start, `curl` examples, benchmark
   results.
-- **Exit:** a stranger can clone the repo, run `docker compose up` and the
-  benchmark, and reproduce the README's numbers.
+- **Exit:** a stranger can clone the repo, start the stack with the README's
+  quick start, run the benchmark, and reproduce the README's numbers.
 
 ---
 

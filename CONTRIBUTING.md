@@ -48,9 +48,10 @@ You work in your own fork. You do not clone or push to the main repository.
    uv run pytest                # sanity check (Docker must be running)
    ```
 
-If your clone still has a `.env` in the root, move it to `docker/.env`. The
-local stack now starts with a new, empty database, so apply the migrations
-again (see the [README](README.md#development)).
+If your clone still has a `.env` in the root, move it to `docker/.env`. If its
+folder is not named `pennygate`, the local stack also starts with a new, empty
+database, so apply the migrations again (see the
+[README](README.md#development)).
 
 There is no `requirements.txt`. `uv.lock` is the single source of truth for
 dependency versions. If a platform ever needs a requirements file, generate it
