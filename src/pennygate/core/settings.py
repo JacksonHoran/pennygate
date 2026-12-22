@@ -3,6 +3,7 @@
 import functools
 
 from pydantic import SecretStr
+from pydantic import field_validator
 from pydantic_settings import BaseSettings
 from pydantic_settings import SettingsConfigDict
 
@@ -34,6 +35,25 @@ class Settings(BaseSettings):
     environment: str = "dev"
     log_level: str = "INFO"
     database_url: SecretStr
+
+    @field_validator("database_url")
+    @classmethod
+    def database_url_requires_asyncpg(cls, value: SecretStr) -> SecretStr:
+        """Rejects URLs that do not use the asyncpg driver.
+
+        Args:
+            value: The configured database URL.
+
+        Returns:
+            The URL unchanged when it starts with ``postgresql+asyncpg://``.
+
+        Raises:
+            ValueError: If the URL uses another driver or is not a URL. The
+                message never includes the URL or its password.
+        """
+        if not value.get_secret_value().startswith("postgresql+asyncpg://"):
+            raise ValueError("`postgresql+asyncpg://` is required")
+        return value
 
 
 @functools.lru_cache
