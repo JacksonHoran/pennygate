@@ -45,7 +45,7 @@ You work in your own fork. You do not clone or push to the main repository.
    ```bash
    uv sync                      # create .venv with the versions in uv.lock
    uv run pre-commit install    # install the git hook (fast ruff checks)
-   uv run pytest                # sanity check
+   uv run pytest                # sanity check (Docker must be running)
    ```
 
 There is no `requirements.txt`. `uv.lock` is the single source of truth for
@@ -62,6 +62,15 @@ uv run ruff check .
 uv run ruff format --check .
 uv run mypy src/
 uv run pytest --cov=src --cov-fail-under=80
+```
+
+The integration tests in `tests/integration/` start their own PostgreSQL and
+Redis containers, so Docker must be running. They do not touch the databases
+in your `.env` or the `docker compose` stack. To run one group of tests:
+
+```bash
+uv run pytest -m integration          # needs Docker
+uv run pytest -m "not integration"    # does not need Docker
 ```
 
 ## Dependencies
