@@ -109,14 +109,26 @@ class JsonFormatter(logging.Formatter):
             The traceback, including chained exceptions.
         """
         text = super().formatException(ei)
+        details: list[str] = []
         for error in _related_exceptions(ei[1]):
-            _, found, detail = str(error).partition(_DETAIL)
+            try:
+                message = str(error)
+            except Exception:
+                # The traceback shows a placeholder instead of this message,
+                # so there is nothing to redact.
+                continue
+            _, found, detail = message.partition(_DETAIL)
             if found:
-                # Tracebacks of exception groups indent every line.
-                pattern = r"\n[ |]*".join(
-                    re.escape(line) for line in (found + detail).split("\n")
-                )
-                text = re.sub(pattern, _REDACTED_DETAIL, text)
+                details.append(found + detail)
+        # Longest first: a detail can be the start of a longer one, which
+        # would no longer match once its start was replaced.
+        for detail in sorted(details, key=len, reverse=True):
+            # Tracebacks of exception groups indent every line, and treat the
+            # same characters as line breaks as splitlines() does.
+            pattern = r"[ |]*".join(
+                re.escape(line) for line in detail.splitlines(keepends=True)
+            )
+            text = re.sub(pattern, _REDACTED_DETAIL, text)
         return text
 
     @staticmethod

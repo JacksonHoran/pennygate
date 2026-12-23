@@ -110,11 +110,19 @@ _ROW_VALUE = "row-value-1\n[SQL: row-value-2]\nHINT:  row-value-3"
 class _DriverError(Exception):
     """Formats itself like an asyncpg error."""
 
+    def __init__(self, value: str = _ROW_VALUE) -> None:
+        self._value = value
+
     def __str__(self) -> str:
         return (
             'duplicate key value violates unique constraint "uq_t_k"\n'
-            f"DETAIL:  Key (k)=({_ROW_VALUE}) already exists."
+            f"DETAIL:  Key (k)=({self._value}) already exists."
         )
+
+
+class _UnprintableError(Exception):
+    def __str__(self) -> str:
+        raise ValueError("cannot be printed")
 
 
 def _raise_wrapped_driver_error() -> None:
@@ -178,3 +186,55 @@ def test_postgres_detail_is_redacted_in_log_message(
     message = json.loads(capsys.readouterr().out)["message"]
     assert "row-value" not in message
     assert "duplicate key value violates unique constraint" in message
+
+
+def _logged_exc_info(
+    capsys: pytest.CaptureFixture[str], error: Exception
+) -> str:
+    logging_module.configure_logging(settings.Settings(_env_file=None))
+    logging.getLogger(_LOGGER_NAME).error("query failed", exc_info=error)
+    exc_info = json.loads(capsys.readouterr().out)["exc_info"]
+    assert isinstance(exc_info, str)
+    return exc_info
+
+
+@pytest.mark.parametrize(
+    "line_break", ["\n", "\r\n", "\r", "\v", "\x85", "\u2028"]
+)
+def test_postgres_detail_with_any_line_break_is_redacted_in_group(
+    capsys: pytest.CaptureFixture[str], line_break: str
+) -> None:
+    error = _DriverError(f"row-value-1{line_break}{line_break}row-value-2")
+
+    exc_info = _logged_exc_info(capsys, ExceptionGroup("failed", [error]))
+
+    assert "row-value" not in exc_info
+    assert "DETAIL:  [redacted]" in exc_info
+
+
+@pytest.mark.parametrize("longer_first", [True, False])
+def test_postgres_detail_that_starts_with_another_is_redacted(
+    capsys: pytest.CaptureFixture[str], longer_first: bool
+) -> None:
+    shorter = _DriverError("a")
+    longer = _DriverError("a) already exists.row-value")
+    assert str(longer).startswith(str(shorter))
+    errors = [longer, shorter] if longer_first else [shorter, longer]
+
+    exc_info = _logged_exc_info(capsys, ExceptionGroup("failed", errors))
+
+    assert "row-value" not in exc_info
+    assert exc_info.count("DETAIL:  [redacted]") == 2
+
+
+def test_exception_that_cannot_be_printed_is_still_logged(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    error = _UnprintableError()
+    error.__cause__ = _DriverError()
+
+    exc_info = _logged_exc_info(capsys, error)
+
+    assert "_UnprintableError: <exception str() failed>" in exc_info
+    assert "DETAIL:  [redacted]" in exc_info
+    assert "row-value" not in exc_info
