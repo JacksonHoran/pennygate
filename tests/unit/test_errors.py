@@ -1,5 +1,9 @@
 """Unit tests for domain error hierarchy and FastAPI exception handlers."""
 
+import logging
+import typing
+
+import pydantic
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -78,6 +82,105 @@ def test_validation_error_returns_400_invalid_request() -> None:
 
     assert res.status_code == 400
     assert res.json()["error"]["code"] == "invalid_request"
+
+
+class _TextBlock(pydantic.BaseModel):
+    type: typing.Literal["text"]
+    text: str
+
+
+class _ImageBlock(pydantic.BaseModel):
+    type: typing.Literal["image"]
+    url: str
+
+
+class _Body(pydantic.BaseModel):
+    n: int = 1
+    limit: int = 1
+    block: (
+        typing.Annotated[
+            _TextBlock | _ImageBlock, pydantic.Field(discriminator="type")
+        ]
+        | None
+    ) = None
+
+
+def _client_with_body_endpoint() -> TestClient:
+    app = main.create_app(settings.Settings(_env_file=None))
+
+    @app.post("/body")
+    def body(body: _Body) -> None:
+        pass
+
+    return TestClient(app, raise_server_exceptions=False)
+
+
+def test_validation_error_names_field_without_path_or_input() -> None:
+    res = _client_with_body_endpoint().post("/body", json={"n": "my prompt"})
+
+    assert res.status_code == 400
+    # The exact message also proves that no file path or input is in it.
+    assert res.json() == {
+        "error": {
+            "code": "invalid_request",
+            "message": (
+                "body.n: Input should be a valid integer, "
+                "unable to parse string as an integer"
+            ),
+        }
+    }
+
+
+def test_validation_error_reports_every_invalid_field() -> None:
+    res = _client_with_body_endpoint().post(
+        "/body", json={"n": "one", "limit": "two"}
+    )
+
+    message = res.json()["error"]["message"]
+    assert [part.split(":")[0] for part in message.split("; ")] == [
+        "body.n",
+        "body.limit",
+    ]
+
+
+def test_validation_error_logs_one_line_without_input(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.handler.addFilter(logging_module.RequestIdFilter())
+    client = _client_with_body_endpoint()
+
+    with caplog.at_level(logging.INFO, logger="pennygate.api.errors"):
+        client.post(
+            "/body",
+            json={"n": "my prompt", "limit": "my prompt"},
+            headers={"X-Request-ID": "req-400"},
+        )
+
+    logged = [r for r in caplog.records if r.name == "pennygate.api.errors"]
+    assert len(logged) == 1
+    assert logged[0].levelno == logging.INFO
+    assert getattr(logged[0], "request_id", None) == "req-400"
+    assert "body.n (int_parsing): Input should be" in logged[0].getMessage()
+    assert "body.limit (int_parsing)" in logged[0].getMessage()
+    assert "my prompt" not in logged[0].getMessage()
+
+
+def test_unknown_union_tag_is_not_repeated(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    client = _client_with_body_endpoint()
+
+    with caplog.at_level(logging.INFO, logger="pennygate.api.errors"):
+        res = client.post("/body", json={"block": {"type": "my prompt"}})
+
+    assert res.status_code == 400
+    assert res.json()["error"]["message"] == (
+        "body.block: Input tag does not match any of the expected tags"
+    )
+    logged = [r for r in caplog.records if r.name == "pennygate.api.errors"]
+    assert len(logged) == 1
+    assert "body.block (union_tag_invalid)" in logged[0].getMessage()
+    assert "my prompt" not in logged[0].getMessage()
 
 
 def test_unknown_path_returns_not_found_envelope() -> None:
