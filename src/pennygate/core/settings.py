@@ -1,11 +1,14 @@
 """Application settings, from the environment or an optional docker/.env."""
 
 import functools
+import typing
 
 from pydantic import SecretStr
 from pydantic import field_validator
 from pydantic_settings import BaseSettings
 from pydantic_settings import SettingsConfigDict
+
+_LOG_LEVELS: typing.Final = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 
 
 class Settings(BaseSettings):
@@ -19,7 +22,9 @@ class Settings(BaseSettings):
     Attributes:
         environment: Deployment environment name, such as ``dev`` or
             ``prod``.
-        log_level: Minimum level of log records to emit.
+        log_level: Minimum level of log records to emit: ``DEBUG``,
+            ``INFO``, ``WARNING``, ``ERROR`` or ``CRITICAL``, in any letter
+            case. Stored in upper case.
         database_url: SQLAlchemy URL of the PostgreSQL database, using the
             ``postgresql+asyncpg`` driver. Required. Secret, because it
             contains the database password.
@@ -35,6 +40,25 @@ class Settings(BaseSettings):
     environment: str = "dev"
     log_level: str = "INFO"
     database_url: SecretStr
+
+    @field_validator("log_level")
+    @classmethod
+    def log_level_is_known(cls, value: str) -> str:
+        """Accepts a standard level name in any letter case.
+
+        Args:
+            value: The configured log level.
+
+        Returns:
+            The level name in upper case.
+
+        Raises:
+            ValueError: If the value is not a standard level name.
+        """
+        level = value.upper()
+        if level not in _LOG_LEVELS:
+            raise ValueError(f"must be one of {', '.join(_LOG_LEVELS)}")
+        return level
 
     @field_validator("database_url")
     @classmethod
