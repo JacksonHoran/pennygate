@@ -2,6 +2,7 @@
 
 import http
 import logging
+import typing
 
 from fastapi import FastAPI
 from fastapi import Request
@@ -31,6 +32,17 @@ def _internal_error_response() -> JSONResponse:
     )
 
 
+def _describe_validation_error(
+    error: typing.Mapping[str, typing.Any],
+) -> tuple[str, str]:
+    """Returns an error's location and message, without the input value."""
+    location = ".".join(str(part) for part in error["loc"])
+    if error["type"] == "union_tag_invalid":
+        # Pydantic's own message for this type repeats the tag it was sent.
+        return location, "Input tag does not match any of the expected tags"
+    return location, error["msg"]
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     """Register domain, validation, HTTP, and fallback exception handlers.
 
@@ -54,9 +66,23 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def validation_error_handler(
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
+        # Only location, type and message: `input` and `ctx` can hold prompt
+        # text, and str(exc) also includes the endpoint's file path.
+        response_parts = []
+        log_parts = []
+        for error in exc.errors():
+            location, message = _describe_validation_error(error)
+            response_parts.append(f"{location}: {message}")
+            log_parts.append(f"{location} ({error['type']}): {message}")
+        logger.info("Invalid request: %s", "; ".join(log_parts))
         return JSONResponse(
             status_code=400,
-            content={"error": {"code": "invalid_request", "message": str(exc)}},
+            content={
+                "error": {
+                    "code": "invalid_request",
+                    "message": "; ".join(response_parts),
+                }
+            },
         )
 
     # Starlette's class, not FastAPI's subclass: the router raises it for
