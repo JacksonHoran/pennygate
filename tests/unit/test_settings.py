@@ -14,6 +14,34 @@ def test_settings_reads_log_level_from_env(
     assert settings.Settings(_env_file=None).log_level == "DEBUG"
 
 
+@pytest.mark.parametrize(
+    ("configured", "stored"),
+    [
+        ("debug", "DEBUG"),
+        ("Info", "INFO"),
+        ("warning", "WARNING"),
+        ("ERROR", "ERROR"),
+        ("cRiTiCaL", "CRITICAL"),
+    ],
+)
+def test_settings_accepts_log_level_in_any_letter_case(
+    monkeypatch: pytest.MonkeyPatch, configured: str, stored: str
+) -> None:
+    monkeypatch.setenv("PENNYGATE_LOG_LEVEL", configured)
+
+    assert settings.Settings(_env_file=None).log_level == stored
+
+
+@pytest.mark.parametrize("level", ["verbose", ""])
+def test_settings_rejects_unknown_log_level(
+    monkeypatch: pytest.MonkeyPatch, level: str
+) -> None:
+    monkeypatch.setenv("PENNYGATE_LOG_LEVEL", level)
+
+    with pytest.raises(pydantic.ValidationError, match="log_level"):
+        settings.Settings(_env_file=None)
+
+
 def test_settings_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("PENNYGATE_ENVIRONMENT", raising=False)
     monkeypatch.delenv("PENNYGATE_LOG_LEVEL", raising=False)
