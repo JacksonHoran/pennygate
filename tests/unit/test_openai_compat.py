@@ -258,8 +258,11 @@ def test_ollama_is_called_at_its_own_url_without_a_key(
     assert "authorization" not in route.calls.last.request.headers
 
 
-@pytest.mark.parametrize("api_key", ["", " ", "sk-\nhunter2", "sk-é-hunter2"])
-def test_api_key_that_cannot_be_sent_is_refused_without_quoting_it(
+@pytest.mark.parametrize(
+    "api_key",
+    ["", " ", "sk-\nhunter2", "sk-é-hunter2", 'sk-"hunter2', "sk-\\hunter2"],
+)
+def test_malformed_api_key_is_refused_without_quoting_it(
     api_key: str,
 ) -> None:
     with pytest.raises(ValueError, match="API key") as error:
@@ -283,6 +286,27 @@ def test_base_url_that_can_hold_a_secret_is_refused_without_quoting_it(
         _complete(_request(), base_url=base_url)
 
     assert "hunter2" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "base_url",
+    [
+        "",
+        "localhost:11434/v1",
+        "ftp://localhost/v1",
+        "http:///v1",
+        "http://localhost:port/v1",
+        "http://[::1/v1",
+    ],
+)
+def test_malformed_base_url_is_refused(base_url: str) -> None:
+    with pytest.raises(ValueError, match="base URL"):
+        _complete(_request(), base_url=base_url, api_key=None)
+
+
+def test_api_key_is_refused_for_an_unencrypted_base_url() -> None:
+    with pytest.raises(ValueError, match="https"):
+        _complete(_request(), base_url="http://api.openai.com/v1")
 
 
 def test_reply_is_translated() -> None:
@@ -434,6 +458,20 @@ def test_text_about_a_refused_key_is_neither_returned_nor_logged(
 
     assert "sk-up" not in str(error.value)
     assert "sk-up" not in caplog.text
+
+
+@pytest.mark.parametrize("quoted_key", ["sk-ab/cd", "sk-ab\\/cd"])
+def test_key_with_a_slash_is_blanked_out_of_a_rejection_reason(
+    respx_mock: respx.MockRouter, quoted_key: str
+) -> None:
+    respx_mock.post(_URL).respond(
+        400, json={"error": {"message": f"Not allowed: {quoted_key}"}}
+    )
+
+    with pytest.raises(errors.InvalidRequestError) as error:
+        _complete(_request(), api_key="sk-ab/cd")
+
+    assert str(error.value).endswith("Not allowed: [redacted]")
 
 
 def test_rejection_reason_is_returned_but_not_logged(

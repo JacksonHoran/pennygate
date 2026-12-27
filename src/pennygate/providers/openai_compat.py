@@ -14,8 +14,10 @@ from pennygate.schemas import chat
 
 logger = logging.getLogger(__name__)
 
-# Visible ASCII, which is what an HTTP header can carry.
-_VALID_API_KEY = re.compile(r"[!-~]+")
+# The characters of a bearer token (RFC 6750). Quotes and backslashes are not
+# among them: a provider's error can escape those, and then replacing the key
+# with "[redacted]" would miss it.
+_VALID_API_KEY = re.compile(r"[A-Za-z0-9._~+/-]+=*")
 
 _STOP_REASONS = {
     # OpenAI does not say whether a stop sequence ended the answer.
@@ -89,28 +91,39 @@ class OpenAICompatibleAdapter:
 
         Args:
             base_url: The API's root, such as ``https://api.openai.com/v1``.
-                It must not contain a login, a query or a fragment.
+                It must not contain a login, a query or a fragment, and must
+                use ``https`` if there is a key.
             api_key: The provider's key, or ``None`` if it does not use one.
                 Whitespace around it is removed.
             client: The shared HTTP client. Its timeout applies to every
                 call, so it must allow for slow answers.
 
         Raises:
-            ValueError: The URL has a part that is not allowed, or the key
-                cannot be sent in a header. The message quotes neither.
+            ValueError: The URL or the key is not allowed. The message quotes
+                neither.
         """
-        # These start the parts of a URL that can hold a secret, and httpx
-        # logs the URL of every call. The URL is not parsed to find them,
-        # because an error about a malformed URL can quote the secret.
+        # These start the parts of a URL that can hold a secret, and the URL
+        # is logged when a call fails.
         if any(character in base_url for character in "@?#"):
             raise ValueError("The base URL must not contain '@', '?' or '#'")
+        try:
+            url = httpx.URL(base_url)
+        except httpx.InvalidURL:
+            # Not chained: the original error quotes part of the URL.
+            raise ValueError("The base URL is malformed") from None
+        if url.scheme not in ("http", "https") or not url.host:
+            raise ValueError(
+                "The base URL must start with http:// or https:// and a host"
+            )
         if api_key is not None:
+            if url.scheme != "https":
+                raise ValueError("An API key can only be sent over https")
             api_key = api_key.strip()
             # httpx's own error for a bad header quotes the key.
             if not _VALID_API_KEY.fullmatch(api_key):
                 raise ValueError(
-                    "The API key is empty or has a character that cannot be "
-                    "sent in a header"
+                    "The API key is empty or has a character that is not "
+                    "allowed in a key"
                 )
         self._url = f"{base_url.rstrip('/')}/chat/completions"
         self._api_key = api_key
@@ -183,7 +196,10 @@ class OpenAICompatibleAdapter:
         # Not logged, because it can quote the prompt.
         message = body.error.message
         if self._api_key is not None:
-            message = message.replace(self._api_key, "[redacted]")
+            # JSON quoted inside the message can write "/" as "\/".
+            escaped_key = self._api_key.replace("/", "\\/")
+            for key in (self._api_key, escaped_key):
+                message = message.replace(key, "[redacted]")
         return errors.InvalidRequestError(
             f"The provider rejected the request: {message}"
         )
