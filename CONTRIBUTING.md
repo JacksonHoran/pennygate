@@ -19,6 +19,8 @@ file covers how to pick an issue, set up your environment, and open a PR.
 - [uv](https://docs.astral.sh/uv/) manages Python, dependencies and tools.
 - [Docker](https://docs.docker.com/get-docker/) runs the local stack and the
   integration tests.
+- Bash runs `./toolkit`, the script with short names for the common commands.
+  macOS and Linux include it. On Windows, use WSL or Git Bash.
 
 You do not need a particular Python installed. uv provides the version pinned
 in `.python-version`.
@@ -43,10 +45,12 @@ You work in your own fork. You do not clone or push to the main repository.
 3. **Install the environment:**
 
    ```bash
-   uv sync                      # create .venv with the versions in uv.lock
-   uv run pre-commit install    # install the git hook (fast ruff checks)
-   uv run pytest                # sanity check (Docker must be running)
+   ./toolkit setup    # create .venv, the git hook and docker/.env
+   uv run pytest      # sanity check (Docker must be running)
    ```
+
+   Setup never overwrites an existing `docker/.env`. Run `./toolkit help` to
+   list every command.
 
 If your clone still has a `.env` in the root, move it to `docker/.env`. If its
 folder is not named `pennygate`, the local stack also starts with a new, empty
@@ -59,24 +63,25 @@ with `uv export`. Never maintain one by hand.
 
 ## Quality gates
 
-Run these before opening a PR. CI runs the same sequence.
+Run every gate before opening a PR:
 
 ```bash
-uv sync --frozen
-uv run ruff check .
-uv run ruff format --check .
-uv run mypy src/
-uv run pytest --cov=src --cov-fail-under=80
+./toolkit check    # needs Docker
 ```
+
+It runs the commands in [AGENTS.md](AGENTS.md) §9 in order and stops at the
+first failure. CI runs the same sequence.
 
 The integration tests in `tests/integration/` start their own PostgreSQL and
 Redis containers, so Docker must be running. They do not touch the databases
 in your `docker/.env` or the `docker compose` stack. To run one group of tests:
 
 ```bash
-uv run pytest -m integration          # needs Docker
-uv run pytest -m "not integration"    # does not need Docker
+./toolkit integration-test    # needs Docker
+./toolkit unit-test           # does not need Docker
 ```
+
+Both pass extra arguments on to pytest, e.g. `./toolkit unit-test -k settings`.
 
 ## Dependencies
 

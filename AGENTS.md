@@ -160,6 +160,7 @@ tests/
   integration/       # testcontainers: real pgvector Postgres and Redis
 docker/              # Dockerfile, Compose stack and .env.example
 scripts/             # benchmark and dev utilities
+toolkit              # Bash script: short names for common development commands
 docs/
   adr/               # architecture decision records; README.md is the index
   roadmap.md
