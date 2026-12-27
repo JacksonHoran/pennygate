@@ -83,6 +83,17 @@ def test_authorization_header_value_not_logged(
     assert all(_SECRET not in formatter.format(r) for r in caplog.records)
 
 
+@pytest.mark.parametrize("name", ["httpx", "httpcore.http11"])
+def test_http_client_logs_only_warnings_at_any_log_level(name: str) -> None:
+    logging_module.configure_logging(
+        settings.Settings(_env_file=None, log_level="DEBUG")
+    )
+
+    logger = logging.getLogger(name)
+    assert not logger.isEnabledFor(logging.INFO)
+    assert logger.isEnabledFor(logging.WARNING)
+
+
 def test_json_formatter_emits_one_object_per_line(
     capsys: pytest.CaptureFixture[str],
 ) -> None:

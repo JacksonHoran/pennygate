@@ -21,6 +21,10 @@ request_id_var: contextvars.ContextVar[str | None] = contextvars.ContextVar(
 # JSON.
 _UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access")
 
+# Below WARNING, these log the text and headers that a provider sends with its
+# status code. A provider can quote PennyGate's API key there.
+_HTTP_CLIENT_LOGGERS = ("httpx", "httpcore")
+
 
 # Starts the part of a PostgreSQL error that quotes row values.
 _DETAIL = "DETAIL:  "
@@ -169,3 +173,6 @@ def configure_logging(settings: settings_module.Settings) -> None:
         uvicorn_logger = logging.getLogger(name)
         uvicorn_logger.handlers.clear()
         uvicorn_logger.propagate = True
+
+    for name in _HTTP_CLIENT_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)
