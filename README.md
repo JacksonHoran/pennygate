@@ -55,23 +55,26 @@ clone your fork:
 ```bash
 git clone https://github.com/<your-username>/pennygate.git
 cd pennygate
-uv sync
-uv run pytest
+./toolkit setup
+./toolkit unit-test
 ```
 
-The integration tests start PostgreSQL and Redis in Docker. If Docker is not
-running, run only the unit tests:
+`toolkit` is a script with short names for the common commands. Run
+`./toolkit help` to list them. It needs Bash, so on Windows use WSL or Git
+Bash.
+
+The integration tests start PostgreSQL and Redis in Docker. Docker must be
+running:
 
 ```bash
-uv run pytest -m "not integration"
+./toolkit integration-test
 ```
 
-Copy `docker/.env.example` to `docker/.env`. The API needs this file, because
-`PENNYGATE_DATABASE_URL` has no default. Then start the API from the
-repository root and check that it is up:
+`./toolkit setup` copies `docker/.env.example` to `docker/.env` if that file
+does not exist. The API needs it, because `PENNYGATE_DATABASE_URL` has no
+default. Start the API from the repository root and check that it is up:
 
 ```bash
-cp docker/.env.example docker/.env
 uv run uvicorn pennygate.main:create_app --factory
 curl http://localhost:8000/healthz
 ```
@@ -79,15 +82,14 @@ curl http://localhost:8000/healthz
 To run the full stack (API, PostgreSQL with pgvector, and Redis) in Docker:
 
 ```bash
-cp docker/.env.example docker/.env
-docker compose -f docker/docker-compose.yml up --build
+./toolkit compose up
 ```
 
 PennyGate does not apply database migrations at startup. Apply them from your
 machine while PostgreSQL is running:
 
 ```bash
-uv run alembic upgrade head
+./toolkit migrate
 ```
 
 [CONTRIBUTING.md](CONTRIBUTING.md) gives the full setup, the fork workflow,
