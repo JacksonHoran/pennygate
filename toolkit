@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Short names for common development commands. Run ./toolkit help for the list.
+# Supports Bash 3.2, the version that ships with macOS.
+
+# Stop at the first failing command and return its exit code.
+set -e
+
+# docker/.env is found relative to the working directory. An inherited CDPATH
+# could send cd to a different folder.
+CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+
+print_help() {
+  cat <<'HELP'
+Usage: ./toolkit <command> [arguments]
+
+Commands:
+  setup             Install dependencies and the git hook, create docker/.env
+  compose up        Build and start the local stack
+  compose <args>    Run another Docker Compose command, e.g. down, ps, logs
+  migrate           Apply the database migrations
+  unit-test         Run the unit tests
+  integration-test  Run the integration tests (needs Docker)
+  check             Run every quality gate (needs Docker)
+  help              Show this list
+
+compose, unit-test and integration-test pass extra arguments on.
+HELP
+}
+
+compose() {
+  docker compose -f docker/docker-compose.yml "$@"
+}
+
+if [ $# -eq 0 ]; then
+  print_help
+  exit 0
+fi
+
+command="$1"
+shift
+
+case "$command" in
+  setup)
+    uv sync --frozen
+    uv run pre-commit install
+    if [ ! -e docker/.env ]; then
+      cp docker/.env.example docker/.env
+    fi
+    ;;
+  compose)
+    if [ "$1" = up ]; then
+      shift
+      compose up --build "$@"
+    else
+      compose "$@"
+    fi
+    ;;
+  migrate)
+    uv run alembic upgrade head
+    ;;
+  unit-test)
+    uv run pytest -m "not integration" "$@"
+    ;;
+  integration-test)
+    uv run pytest -m integration "$@"
+    ;;
+  check)
+    # The quality gates from AGENTS.md §9, in the same order.
+    uv sync --frozen
+    uv run ruff check .
+    uv run ruff format --check .
+    uv run mypy src/
+    uv run pytest --cov=src --cov-fail-under=80
+    ;;
+  help)
+    print_help
+    ;;
+  *)
+    echo "toolkit: unknown command: $command" >&2
+    print_help >&2
+    exit 2
+    ;;
+esac
