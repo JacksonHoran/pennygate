@@ -17,9 +17,9 @@ objects (``arguments`` and ``parameters_schema``) are plain dicts that Python
 cannot freeze: treat them as read-only.
 
 Validation errors can hold prompt text. ``ValidationError.errors()`` includes
-the raw input, so call ``errors(include_input=False)``. Messages can still echo
-client input, such as an unknown block ``type``: do not forward them to clients
-or logs.
+the raw input, so call ``errors(include_input=False)``. Messages and
+locations can still echo client input, such as an unknown block ``type`` or
+field name: remove it before sending them to clients or logs.
 """
 
 import enum
