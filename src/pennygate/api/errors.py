@@ -19,6 +19,10 @@ from pennygate.core.errors import PennyGateError
 
 logger = logging.getLogger(__name__)
 
+# A request can hold any number of errors, and field names of any length.
+_MAX_ERRORS = 10
+_MAX_LOCATION_LENGTH = 100
+
 
 def _internal_error_response() -> JSONResponse:
     return JSONResponse(
@@ -37,6 +41,8 @@ def _describe_validation_error(
 ) -> tuple[str, str]:
     """Returns an error's location and message, without the input value."""
     location = ".".join(str(part) for part in error["loc"])
+    if len(location) > _MAX_LOCATION_LENGTH:
+        location = f"{location[:_MAX_LOCATION_LENGTH]}..."
     if error["type"] == "union_tag_invalid":
         # Pydantic's own message for this type repeats the tag it was sent.
         return location, "Input tag does not match any of the expected tags"
@@ -70,10 +76,19 @@ def register_exception_handlers(app: FastAPI) -> None:
         # text, and str(exc) also includes the endpoint's file path.
         response_parts = []
         log_parts = []
-        for error in exc.errors():
+        errors = exc.errors()
+        for error in errors[:_MAX_ERRORS]:
             location, message = _describe_validation_error(error)
             response_parts.append(f"{location}: {message}")
+            if error["type"] == "extra_forbidden":
+                # The caller chose this name, so it could be prompt text.
+                parents = [str(part) for part in error["loc"][:-1]]
+                location = ".".join([*parents, "[unknown field]"])
             log_parts.append(f"{location} ({error['type']}): {message}")
+        if len(errors) > _MAX_ERRORS:
+            more = f"and {len(errors) - _MAX_ERRORS} more"
+            response_parts.append(more)
+            log_parts.append(more)
         logger.info("Invalid request: %s", "; ".join(log_parts))
         return JSONResponse(
             status_code=400,

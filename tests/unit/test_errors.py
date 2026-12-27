@@ -95,8 +95,11 @@ class _ImageBlock(pydantic.BaseModel):
 
 
 class _Body(pydantic.BaseModel):
+    model_config = pydantic.ConfigDict(extra="forbid")
+
     n: int = 1
     limit: int = 1
+    numbers: list[int] = []
     block: (
         typing.Annotated[
             _TextBlock | _ImageBlock, pydantic.Field(discriminator="type")
@@ -181,6 +184,47 @@ def test_unknown_union_tag_is_not_repeated(
     assert len(logged) == 1
     assert "body.block (union_tag_invalid)" in logged[0].getMessage()
     assert "my prompt" not in logged[0].getMessage()
+
+
+def test_unknown_field_is_named_in_the_response_but_not_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    client = _client_with_body_endpoint()
+
+    with caplog.at_level(logging.INFO, logger="pennygate.api.errors"):
+        res = client.post("/body", json={"my prompt": 1})
+
+    assert res.json()["error"]["message"] == (
+        "body.my prompt: Extra inputs are not permitted"
+    )
+    logged = [r for r in caplog.records if r.name == "pennygate.api.errors"]
+    assert len(logged) == 1
+    assert "body.[unknown field] (extra_forbidden)" in logged[0].getMessage()
+    assert "my prompt" not in logged[0].getMessage()
+
+
+def test_long_field_name_is_cut_short() -> None:
+    res = _client_with_body_endpoint().post("/body", json={"k" * 1000: 1})
+
+    location = "body." + "k" * 95
+    assert res.json()["error"]["message"] == (
+        f"{location}...: Extra inputs are not permitted"
+    )
+
+
+def test_only_the_first_validation_errors_are_reported(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    client = _client_with_body_endpoint()
+
+    with caplog.at_level(logging.INFO, logger="pennygate.api.errors"):
+        res = client.post("/body", json={"numbers": ["x"] * 12})
+
+    logged = [r for r in caplog.records if r.name == "pennygate.api.errors"]
+    assert len(logged) == 1
+    for text in (res.json()["error"]["message"], logged[0].getMessage()):
+        assert text.count("body.numbers.") == 10
+        assert text.endswith("; and 2 more")
 
 
 def test_unknown_path_returns_not_found_envelope() -> None:
