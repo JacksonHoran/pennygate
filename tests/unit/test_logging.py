@@ -114,6 +114,131 @@ def test_json_formatter_emits_one_object_per_line(
     assert entry["timestamp"].endswith("+00:00")
 
 
+def _access_log_entry(
+    capsys: pytest.CaptureFixture[str],
+    path: str,
+    status: int = 200,
+) -> dict[str, object]:
+    logging_module.configure_logging(settings.Settings(_env_file=None))
+    logging.getLogger("uvicorn.access").info(
+        '%s - "%s %s HTTP/%s" %d',
+        "203.0.113.7:52134",
+        "GET",
+        path,
+        "1.1",
+        status,
+    )
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 1
+    entry = json.loads(lines[0])
+    assert isinstance(entry, dict)
+    return entry
+
+
+def test_access_log_redacts_query_string_with_key(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    entry = _access_log_entry(capsys, f"/v1/chat/completions?key={_SECRET}")
+
+    assert entry["message"] == (
+        '203.0.113.7:52134 - "GET /v1/chat/completions?[redacted] HTTP/1.1" 200'
+    )
+    assert _SECRET not in json.dumps(entry)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        f"/v1/responses?q=a<b&key={_SECRET}",
+        f"/v1/responses?label=''&key={_SECRET}",
+        f"/v1/responses?alt=sse?key={_SECRET}",
+    ],
+)
+def test_access_log_drops_query_string_whatever_its_shape(
+    capsys: pytest.CaptureFixture[str], path: str
+) -> None:
+    entry = _access_log_entry(capsys, path)
+
+    assert entry["message"] == (
+        '203.0.113.7:52134 - "GET /v1/responses?[redacted] HTTP/1.1" 200'
+    )
+    assert _SECRET not in json.dumps(entry)
+
+
+def test_access_log_drops_ordinary_query_parameters_too(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    entry = _access_log_entry(
+        capsys, "/v1/chat/completions?model=gemini-2.5-flash&alt=sse"
+    )
+
+    assert entry["message"] == (
+        '203.0.113.7:52134 - "GET /v1/chat/completions?[redacted] HTTP/1.1" 200'
+    )
+
+
+def test_access_log_redaction_keeps_path_and_status_code(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    entry = _access_log_entry(
+        capsys, f"/v1/chat/completions?key={_SECRET}", status=401
+    )
+
+    assert entry["message"] == (
+        '203.0.113.7:52134 - "GET /v1/chat/completions?[redacted] HTTP/1.1" 401'
+    )
+    assert _SECRET not in json.dumps(entry)
+
+
+def test_uvicorn_error_websocket_log_drops_query_string(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    logging_module.configure_logging(settings.Settings(_env_file=None))
+    logging.getLogger("uvicorn.error").info(
+        '%s - "WebSocket %s" [accepted]',
+        "203.0.113.7:52134",
+        f"/ws/events?key={_SECRET}",
+    )
+
+    message = json.loads(capsys.readouterr().out)["message"]
+    assert message == (
+        '203.0.113.7:52134 - "WebSocket /ws/events?[redacted]" [accepted]'
+    )
+    assert _SECRET not in message
+
+
+def test_uvicorn_logger_itself_drops_query_string(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    logging_module.configure_logging(settings.Settings(_env_file=None))
+    logging.getLogger("uvicorn").info("GET /v1/models?key=%s", _SECRET)
+
+    message = json.loads(capsys.readouterr().out)["message"]
+    assert message == "GET /v1/models?[redacted]"
+    assert _SECRET not in message
+
+
+def test_other_loggers_keep_their_query_strings(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    logging_module.configure_logging(settings.Settings(_env_file=None))
+    logging.getLogger(_LOGGER_NAME).info("GET /v1/responses?key=%s", _SECRET)
+
+    message = json.loads(capsys.readouterr().out)["message"]
+    assert message == f"GET /v1/responses?key={_SECRET}"
+
+
+def test_uvicorn_asgi_logger_stays_at_info_at_any_log_level() -> None:
+    logging_module.configure_logging(
+        settings.Settings(_env_file=None, log_level="DEBUG")
+    )
+
+    logger = logging.getLogger("uvicorn.asgi")
+    assert logger.level == logging.INFO
+    assert not logger.isEnabledFor(logging.DEBUG)
+    assert logger.isEnabledFor(logging.INFO)
+
+
 # Holds a line break and text that looks like the end of the detail.
 _ROW_VALUE = "row-value-1\n[SQL: row-value-2]\nHINT:  row-value-3"
 
