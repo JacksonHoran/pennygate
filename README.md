@@ -92,6 +92,12 @@ machine while PostgreSQL is running:
 ./toolkit migrate
 ```
 
+A request can only use a registered model. Register two example models:
+
+```bash
+uv run python scripts/seed_models.py
+```
+
 [CONTRIBUTING.md](CONTRIBUTING.md) gives the full setup, the fork workflow,
 and the quality checks.
 

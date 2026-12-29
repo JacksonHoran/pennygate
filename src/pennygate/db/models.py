@@ -70,3 +70,37 @@ class VirtualKey(base.Base):
     revoked_at: Mapped[datetime.datetime | None] = mapped_column(
         sa.DateTime(timezone=True)
     )
+
+
+class ModelPricing(base.Base):
+    """A registered model: which provider serves it, and its prices.
+
+    This table is the model registry (ADR 0007).
+
+    Attributes:
+        model_name: Name that callers use, which is also the provider's name
+            for the model.
+        provider: ``openai``, ``anthropic``, ``gemini`` or ``ollama``.
+        input_cost_per_1m_tokens: USD per million input tokens.
+        output_cost_per_1m_tokens: USD per million output tokens.
+        max_output_tokens: Most tokens the model can generate. Used to
+            reserve budget (ADR 0004).
+        updated_at: When the row was last changed.
+    """
+
+    __tablename__ = "model_pricing"
+
+    model_name: Mapped[str] = mapped_column(sa.Text, primary_key=True)
+    provider: Mapped[str] = mapped_column(sa.Text)
+    input_cost_per_1m_tokens: Mapped[decimal.Decimal] = mapped_column(
+        sa.Numeric(12, 6)
+    )
+    output_cost_per_1m_tokens: Mapped[decimal.Decimal] = mapped_column(
+        sa.Numeric(12, 6)
+    )
+    max_output_tokens: Mapped[int]
+    updated_at: Mapped[datetime.datetime] = mapped_column(
+        sa.DateTime(timezone=True),
+        server_default=sa.func.now(),
+        onupdate=sa.func.now(),
+    )
