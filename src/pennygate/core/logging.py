@@ -30,6 +30,19 @@ _HTTP_CLIENT_LOGGERS = ("httpx", "httpcore")
 _DETAIL = "DETAIL:  "
 _REDACTED_DETAIL = f"{_DETAIL}[redacted]"
 
+# Uvicorn logs the request target, including any query string, in its access
+# and error lines. A query string can carry an API key, and guessing every
+# shape a URL can take is unreliable, so for uvicorn's loggers the whole
+# query string is replaced with ``[redacted]``.
+_UVICORN_QUERY_STRING = re.compile(r'\?[^\s"]*')
+_REDACTED_QUERY_STRING = "?[redacted]"
+
+
+def _is_uvicorn_logger(name: str) -> bool:
+    """Returns whether ``name`` is uvicorn's logger or one of its children."""
+    return name == "uvicorn" or name.startswith("uvicorn.")
+
+
 type _ExcInfo = (
     tuple[type[BaseException], BaseException, types.TracebackType | None]
     | tuple[None, None, None]
@@ -76,6 +89,9 @@ class JsonFormatter(logging.Formatter):
     values can be key hashes or prompt text, so they are redacted. A value
     can hold line breaks or look like the text that follows it, so the rest
     of that error's message is dropped too, including any hint and SQL.
+    Uvicorn's access and error lines include the request target, whose
+    query string can carry an API key; for those loggers the whole query
+    string is replaced with ``[redacted]``.
     """
 
     def format(self, record: logging.LogRecord) -> str:
@@ -96,7 +112,7 @@ class JsonFormatter(logging.Formatter):
             "timestamp": timestamp.isoformat(timespec="milliseconds"),
             "level": record.levelname,
             "logger": record.name,
-            "message": self._redact_message(record.getMessage()),
+            "message": self._redact_message(record),
             "request_id": getattr(record, "request_id", None),
         }
         if record.exc_info:
@@ -136,9 +152,14 @@ class JsonFormatter(logging.Formatter):
         return text
 
     @staticmethod
-    def _redact_message(message: str) -> str:
+    def _redact_message(record: logging.LogRecord) -> str:
+        message = record.getMessage()
         before, found, _ = message.partition(_DETAIL)
-        return before + _REDACTED_DETAIL if found else message
+        if found:
+            message = before + _REDACTED_DETAIL
+        if _is_uvicorn_logger(record.name):
+            message = _UVICORN_QUERY_STRING.sub(_REDACTED_QUERY_STRING, message)
+        return message
 
 
 class _PennyGateHandler(logging.StreamHandler[typing.TextIO]):
@@ -173,6 +194,10 @@ def configure_logging(settings: settings_module.Settings) -> None:
         uvicorn_logger = logging.getLogger(name)
         uvicorn_logger.handlers.clear()
         uvicorn_logger.propagate = True
+
+    # At TRACE level uvicorn.asgi logs the raw request target without a "?",
+    # so query-string redaction cannot catch it.
+    logging.getLogger("uvicorn.asgi").setLevel(logging.INFO)
 
     for name in _HTTP_CLIENT_LOGGERS:
         logging.getLogger(name).setLevel(logging.WARNING)
