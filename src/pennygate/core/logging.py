@@ -199,5 +199,11 @@ def configure_logging(settings: settings_module.Settings) -> None:
     # so query-string redaction cannot catch it.
     logging.getLogger("uvicorn.asgi").setLevel(logging.INFO)
 
+    # uvicorn hands uvicorn.error to the WebSocket library, which logs every
+    # handshake header (such as x-api-key) at DEBUG. INFO keeps those out
+    # while startup, shutdown and error lines are still logged.
+    uvicorn_error = logging.getLogger("uvicorn.error")
+    uvicorn_error.setLevel(max(uvicorn_error.level, logging.INFO))
+
     for name in _HTTP_CLIENT_LOGGERS:
         logging.getLogger(name).setLevel(logging.WARNING)

@@ -2,6 +2,7 @@ import json
 import logging
 import re
 from collections.abc import Callable
+from collections.abc import Iterator
 
 import pytest
 from fastapi import FastAPI
@@ -237,6 +238,77 @@ def test_uvicorn_asgi_logger_stays_at_info_at_any_log_level() -> None:
     assert logger.level == logging.INFO
     assert not logger.isEnabledFor(logging.DEBUG)
     assert logger.isEnabledFor(logging.INFO)
+
+
+_UVICORN_TRACE = 5
+
+
+@pytest.fixture
+def uvicorn_error_logger() -> Iterator[logging.Logger]:
+    logger = logging.getLogger("uvicorn.error")
+    original_level = logger.level
+    try:
+        yield logger
+    finally:
+        logger.setLevel(original_level)
+
+
+def _configure_debug_logging() -> None:
+    logging_module.configure_logging(
+        settings.Settings(_env_file=None, log_level="DEBUG")
+    )
+
+
+@pytest.mark.parametrize("level", [logging.DEBUG, _UVICORN_TRACE])
+def test_uvicorn_error_websocket_headers_not_logged_at_debug_levels(
+    capsys: pytest.CaptureFixture[str],
+    uvicorn_error_logger: logging.Logger,
+    level: int,
+) -> None:
+    uvicorn_error_logger.setLevel(level)
+    _configure_debug_logging()
+
+    uvicorn_error_logger.debug("< %s: %s", "x-api-key", _SECRET)
+
+    out = capsys.readouterr().out
+    assert _SECRET not in out
+    assert out == ""
+    assert uvicorn_error_logger.level == logging.INFO
+
+
+def test_uvicorn_error_still_logs_info_records(
+    capsys: pytest.CaptureFixture[str],
+    uvicorn_error_logger: logging.Logger,
+) -> None:
+    uvicorn_error_logger.setLevel(logging.DEBUG)
+    _configure_debug_logging()
+
+    uvicorn_error_logger.info("Uvicorn running on http://127.0.0.1:8000")
+
+    entry = json.loads(capsys.readouterr().out)
+    assert entry["logger"] == "uvicorn.error"
+    assert entry["level"] == "INFO"
+    assert entry["message"] == "Uvicorn running on http://127.0.0.1:8000"
+
+
+def test_uvicorn_error_keeps_a_stricter_level(
+    uvicorn_error_logger: logging.Logger,
+) -> None:
+    uvicorn_error_logger.setLevel(logging.WARNING)
+
+    _configure_debug_logging()
+
+    assert uvicorn_error_logger.level == logging.WARNING
+
+
+def test_uvicorn_error_without_a_level_is_raised_to_info(
+    uvicorn_error_logger: logging.Logger,
+) -> None:
+    uvicorn_error_logger.setLevel(logging.NOTSET)
+
+    _configure_debug_logging()
+
+    assert uvicorn_error_logger.level == logging.INFO
 
 
 # Holds a line break and text that looks like the end of the detail.
