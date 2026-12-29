@@ -56,12 +56,12 @@ type _ContentBlock = Annotated[
 
 
 class _Usage(_Reply):
-    input_tokens: int
-    output_tokens: int
+    input_tokens: int = pydantic.Field(ge=0)
+    output_tokens: int = pydantic.Field(ge=0)
     # Tokens that Anthropic read from or wrote to its prompt cache. The
     # neutral format counts them as input tokens.
-    cache_creation_input_tokens: int = 0
-    cache_read_input_tokens: int = 0
+    cache_creation_input_tokens: int = pydantic.Field(default=0, ge=0)
+    cache_read_input_tokens: int = pydantic.Field(default=0, ge=0)
 
 
 class _Message(_Reply):
@@ -193,10 +193,12 @@ class AnthropicAdapter:
             raise self._to_error(response)
         try:
             return _to_response(response.content, request.model)
-        except (ValueError, RecursionError) as error:
+        except (ValueError, RecursionError):
+            # Not chained: a validation error can quote the answer, for
+            # example an unknown content block type.
             raise errors.UpstreamError(
                 "The provider sent a reply that could not be read"
-            ) from error
+            ) from None
 
     def _to_error(self, response: httpx.Response) -> errors.PennyGateError:
         """Chooses the error for a reply whose status is not a success."""

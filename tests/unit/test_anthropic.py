@@ -441,6 +441,23 @@ def test_usage_counts_prompt_cache_tokens_as_input() -> None:
     assert _answer(reply).usage == chat.Usage(input_tokens=24, output_tokens=3)
 
 
+def test_negative_usage_component_is_rejected(
+    respx_mock: respx.MockRouter,
+) -> None:
+    reply = _reply(
+        usage={
+            "input_tokens": 100,
+            "output_tokens": 3,
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": -50,
+        }
+    )
+    respx_mock.post(_URL).respond(json=reply)
+
+    with pytest.raises(errors.UpstreamError, match="not be read"):
+        _complete(_request())
+
+
 def test_more_than_one_candidate_is_rejected_without_calling_the_provider(
     respx_mock: respx.MockRouter,
 ) -> None:
@@ -634,7 +651,7 @@ _SURROGATE_INPUT = json.dumps(
         _NO_CONTENT_FIELD,
         json.dumps(_reply([_text("my answer")], stop_reason="my answer")),
         json.dumps(_reply([{"type": "text", "text": 5}])),
-        json.dumps(_reply([{"type": "thinking", "thinking": "my answer"}])),
+        json.dumps(_reply([{"type": "my answer"}])),
         json.dumps(_reply([_reply_tool_use("toolu_1", "my answer")])),
         _SURROGATE_INPUT,
     ],
