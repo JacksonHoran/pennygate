@@ -414,6 +414,34 @@ def test_tool_call_is_kept_when_the_limit_was_reached_on_later_text() -> None:
     )
 
 
+def test_output_limit_with_only_a_cut_off_tool_call_gives_no_content() -> None:
+    reply = _reply([_reply_tool_use()], "max_tokens")
+
+    response = _answer(reply)
+
+    assert response.candidates[0] == chat.Candidate(
+        content=(),
+        stop_reason=chat.StopReason.OUTPUT_LIMIT,
+    )
+
+
+def test_complete_tool_call_is_kept_before_a_cut_off_one() -> None:
+    reply = _reply(
+        [_reply_tool_use("toolu_1"), _reply_tool_use("toolu_2")],
+        "max_tokens",
+    )
+
+    response = _answer(reply)
+
+    assert response.candidates[0].content == (
+        chat.ToolUseBlock(
+            tool_use_id="toolu_1",
+            tool_name="get_weather",
+            arguments={"city": "Paris"},
+        ),
+    )
+
+
 @pytest.mark.parametrize(
     "reply",
     [
