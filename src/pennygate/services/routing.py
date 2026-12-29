@@ -49,20 +49,23 @@ class RoutingService:
             The route.
 
         Raises:
+            PermissionDeniedError: The key may not use the model, whether or
+                not it is registered.
             InvalidRequestError: The model is not registered.
-            PermissionDeniedError: The key may not use the model.
         """
+        allowed = virtual_key.allowed_models
+        # Comes before the lookup so that a limited key cannot find out which
+        # other models are registered.
+        if allowed and model_name not in allowed:
+            raise errors.PermissionDeniedError(
+                f"This key may not use model '{model_name}'"
+            )
         # PostgreSQL rejects a query for text with a null character.
         if "\x00" in model_name:
             raise errors.InvalidRequestError("Unknown model")
         model = await self._registry.get(model_name)
         if model is None:
             raise errors.InvalidRequestError(f"Unknown model '{model_name}'")
-        allowed = virtual_key.allowed_models
-        if allowed and model.model_name not in allowed:
-            raise errors.PermissionDeniedError(
-                f"This key may not use model '{model_name}'"
-            )
         return Route(
             model_name=model.model_name,
             provider=model.provider,

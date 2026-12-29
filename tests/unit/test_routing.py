@@ -57,7 +57,7 @@ async def test_allowed_model_resolves_to_its_provider_and_prices(
     )
 
 
-@pytest.mark.parametrize("allowed", [(), ("small",), ("unknown",)])
+@pytest.mark.parametrize("allowed", [(), ("unknown",)])
 async def test_unknown_model_is_an_invalid_request(
     service: routing.RoutingService, allowed: tuple[str, ...]
 ) -> None:
@@ -65,8 +65,11 @@ async def test_unknown_model_is_an_invalid_request(
         await service.resolve(_key(*allowed), "unknown")
 
 
-async def test_model_that_is_not_allowed_is_denied(
-    service: routing.RoutingService,
+# The same error for both, so that a limited key cannot find out which other
+# models are registered.
+@pytest.mark.parametrize("model_name", ["large", "unknown"])
+async def test_model_that_is_not_allowed_is_denied_even_if_unregistered(
+    service: routing.RoutingService, model_name: str
 ) -> None:
-    with pytest.raises(errors.PermissionDeniedError, match="large"):
-        await service.resolve(_key("small"), "large")
+    with pytest.raises(errors.PermissionDeniedError, match=model_name):
+        await service.resolve(_key("small"), model_name)
