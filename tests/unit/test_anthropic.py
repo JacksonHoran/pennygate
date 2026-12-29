@@ -84,9 +84,12 @@ def _complete(
     base_url: str = _ANTHROPIC,
     api_key: str = _API_KEY,
     default_max_output_tokens: int = _DEFAULT_MAX_TOKENS,
+    follow_redirects: bool = False,
 ) -> chat.ChatResponse:
     async def run() -> chat.ChatResponse:
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(
+            follow_redirects=follow_redirects
+        ) as client:
             adapter = anthropic.AnthropicAdapter(
                 base_url=base_url,
                 api_key=api_key,
@@ -254,6 +257,19 @@ def test_request_headers_are_sent(
     assert "authorization" not in headers
 
 
+def test_a_redirect_is_not_followed_even_by_a_client_that_follows_them(
+    respx_mock: respx.MockRouter,
+) -> None:
+    route = respx_mock.post(_URL).respond(
+        307, headers={"Location": "http://api.anthropic.com/v1/messages"}
+    )
+
+    with pytest.raises(errors.UpstreamError, match="307"):
+        _complete(_request(), follow_redirects=True)
+
+    assert route.call_count == 1
+
+
 @pytest.mark.parametrize("trailing", ["", "/"])
 def test_base_url_with_or_without_a_trailing_slash_is_accepted(
     respx_mock: respx.MockRouter, trailing: str
@@ -369,6 +385,47 @@ def test_tool_use_in_reply_is_translated() -> None:
         ),
         stop_reason=chat.StopReason.TOOL_USE,
     )
+
+
+def test_tool_call_cut_off_by_the_output_limit_is_left_out() -> None:
+    reply = _reply([_text("Checking."), _reply_tool_use()], "max_tokens")
+
+    response = _answer(reply)
+
+    assert response.candidates[0] == chat.Candidate(
+        content=(chat.TextBlock(text="Checking."),),
+        stop_reason=chat.StopReason.OUTPUT_LIMIT,
+    )
+    assert response.usage == chat.Usage(input_tokens=12, output_tokens=3)
+
+
+def test_tool_call_is_kept_when_the_limit_was_reached_on_later_text() -> None:
+    reply = _reply([_reply_tool_use(), _text("Checking.")], "max_tokens")
+
+    response = _answer(reply)
+
+    assert response.candidates[0].content == (
+        chat.ToolUseBlock(
+            tool_use_id="toolu_1",
+            tool_name="get_weather",
+            arguments={"city": "Paris"},
+        ),
+        chat.TextBlock(text="Checking."),
+    )
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        _reply(usage=None),
+        {k: v for k, v in _reply().items() if k != "usage"},
+    ],
+    ids=["null-usage", "missing-usage"],
+)
+def test_missing_usage_is_reported_as_unknown(
+    reply: dict[str, Any],
+) -> None:
+    assert _answer(reply).usage is None
 
 
 def test_usage_counts_prompt_cache_tokens_as_input() -> None:
@@ -580,7 +637,6 @@ _SURROGATE_INPUT = json.dumps(
         json.dumps(_reply([{"type": "thinking", "thinking": "my answer"}])),
         json.dumps(_reply([_reply_tool_use("toolu_1", "my answer")])),
         _SURROGATE_INPUT,
-        json.dumps(_reply(usage=None)),
     ],
     ids=[
         "not-json",
@@ -591,7 +647,6 @@ _SURROGATE_INPUT = json.dumps(
         "unknown-block-type",
         "input-not-an-object",
         "input-text-not-utf8",
-        "no-usage",
     ],
 )
 def test_unreadable_reply_maps_to_upstream_error_without_the_answer(

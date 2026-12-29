@@ -73,7 +73,7 @@ class _Message(_Reply):
         "tool_use",
         "refusal",
     ]
-    usage: _Usage
+    usage: _Usage | None = None
 
 
 class _ErrorDetail(_Reply):
@@ -179,6 +179,9 @@ class AnthropicAdapter:
                 self._url,
                 json=_to_body(request, self._default_max_output_tokens),
                 headers=headers,
+                # The key must not follow a redirect to another scheme or
+                # host, even if the shared client was built to follow them.
+                follow_redirects=False,
             )
         except httpx.TimeoutException as error:
             raise errors.UpstreamError("The provider timed out") from error
@@ -316,7 +319,15 @@ def _to_response(content: bytes, model: str) -> chat.ChatResponse:
     """
     message = _Message.model_validate_json(content)
     blocks: list[chat.ResponseBlock] = []
-    for block in message.content:
+    content_blocks: list[_ContentBlock] = list(message.content)
+    if (
+        message.stop_reason == "max_tokens"
+        and content_blocks
+        and isinstance(content_blocks[-1], _ToolUseBlock)
+    ):
+        # The output limit cut this call off, so its input may be partial.
+        content_blocks.pop()
+    for block in content_blocks:
         if isinstance(block, _TextBlock):
             blocks.append(chat.TextBlock(text=block.text))
         else:
@@ -327,14 +338,16 @@ def _to_response(content: bytes, model: str) -> chat.ChatResponse:
                     arguments=block.input,
                 )
             )
-    usage = chat.Usage(
-        input_tokens=(
-            message.usage.input_tokens
-            + message.usage.cache_creation_input_tokens
-            + message.usage.cache_read_input_tokens
-        ),
-        output_tokens=message.usage.output_tokens,
-    )
+    usage = None
+    if message.usage is not None:
+        usage = chat.Usage(
+            input_tokens=(
+                message.usage.input_tokens
+                + message.usage.cache_creation_input_tokens
+                + message.usage.cache_read_input_tokens
+            ),
+            output_tokens=message.usage.output_tokens,
+        )
     return chat.ChatResponse(
         candidates=(
             chat.Candidate(
