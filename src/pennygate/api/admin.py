@@ -7,6 +7,7 @@ from typing import Annotated
 
 from fastapi import APIRouter
 from fastapi import Depends
+from fastapi import Response
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
@@ -75,17 +76,20 @@ class CreateKeyResponse(KeyResponse):
 
 @router.post("/keys", status_code=201)
 async def create_key(
-    body: CreateKeyRequest, service: _KeyService
+    body: CreateKeyRequest, service: _KeyService, response: Response
 ) -> CreateKeyResponse:
     """Creates a virtual key.
 
     Args:
         body: The key's settings.
         service: The key service.
+        response: Carries the response headers.
 
     Returns:
         The key's settings, and the plain key, which cannot be read again.
     """
+    # The plain key must not stay in a proxy's or client's cache.
+    response.headers["Cache-Control"] = "no-store"
     created, plain_key = await service.create(**body.model_dump())
     details = KeyResponse.model_validate(created)
     return CreateKeyResponse(**details.model_dump(), key=plain_key)

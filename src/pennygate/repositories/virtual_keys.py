@@ -70,6 +70,8 @@ class VirtualKeyRepository:
             **settings,
         )
         self._session.add(key)
+        await self._session.flush()
+        await self._session.refresh(key)
         await self._session.commit()
         return key, plain_key
 

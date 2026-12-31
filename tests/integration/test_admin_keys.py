@@ -69,6 +69,34 @@ async def test_created_key_keeps_every_setting(
     assert settings.items() <= created.items()
 
 
+async def test_created_key_shows_the_same_numbers_as_the_list(
+    api_client: httpx2.AsyncClient,
+) -> None:
+    created = await _create(
+        api_client,
+        daily_budget_usd=10.5,
+        monthly_budget_usd="1E+3",
+        similarity_threshold="0.9",
+    )
+    del created["key"]
+
+    assert created["daily_budget_usd"] == "10.500000"
+    assert created["monthly_budget_usd"] == "1000.000000"
+    response = await api_client.get("/admin/keys", headers=_ADMIN)
+    assert response.json() == [created]
+
+
+async def test_response_with_the_plain_key_must_not_be_stored(
+    api_client: httpx2.AsyncClient,
+) -> None:
+    response = await api_client.post(
+        "/admin/keys", json=_NEW_KEY, headers=_ADMIN
+    )
+
+    assert response.status_code == 201
+    assert response.headers["Cache-Control"] == "no-store"
+
+
 @pytest.mark.parametrize(
     "invalid",
     [
