@@ -108,7 +108,8 @@ openssl rand -hex 32
 ```
 
 Set `PENNYGATE_ADMIN_TOKEN` to that value in `docker/.env`, then restart the
-API. Create a key:
+API. If it runs in Docker, use `./toolkit compose up -d api`, because
+`compose restart` does not reload `docker/.env`. Create a key:
 
 ```bash
 curl http://localhost:8000/admin/keys \
@@ -119,6 +120,9 @@ curl http://localhost:8000/admin/keys \
 
 The response contains the plain key in `key`. Save it now: PennyGate stores
 only its hash and cannot show it again.
+
+If a create request fails before you see the response, list the keys first.
+If the new key is there, revoke it and create another.
 
 List the keys, or revoke one by its `id`:
 
