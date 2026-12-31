@@ -25,10 +25,16 @@ _VALID_API_KEY = re.compile(r"[A-Za-z0-9._~+/-]+=*")
 _STOP_REASONS = {
     "end_turn": chat.StopReason.COMPLETED,
     "max_tokens": chat.StopReason.OUTPUT_LIMIT,
+    "model_context_window_exceeded": chat.StopReason.OUTPUT_LIMIT,
     "stop_sequence": chat.StopReason.STOP_SEQUENCE,
     "tool_use": chat.StopReason.TOOL_USE,
     "refusal": chat.StopReason.CONTENT_FILTERED,
 }
+
+# Stop reasons under which Anthropic may have cut a tool call off partway.
+_TRUNCATED_STOP_REASONS = frozenset(
+    {"max_tokens", "model_context_window_exceeded"}
+)
 
 
 class _Reply(pydantic.BaseModel):
@@ -50,8 +56,20 @@ class _ToolUseBlock(_Reply):
     input: dict[str, pydantic.JsonValue]
 
 
+# Models that think by default return these blocks. The neutral format has
+# no reasoning blocks, so only their type is read and the rest is left out
+# of the answer.
+class _ThinkingBlock(_Reply):
+    type: Literal["thinking"]
+
+
+class _RedactedThinkingBlock(_Reply):
+    type: Literal["redacted_thinking"]
+
+
 type _ContentBlock = Annotated[
-    _TextBlock | _ToolUseBlock, pydantic.Field(discriminator="type")
+    _TextBlock | _ToolUseBlock | _ThinkingBlock | _RedactedThinkingBlock,
+    pydantic.Field(discriminator="type"),
 ]
 
 
@@ -59,9 +77,10 @@ class _Usage(_Reply):
     input_tokens: int = pydantic.Field(ge=0)
     output_tokens: int = pydantic.Field(ge=0)
     # Tokens that Anthropic read from or wrote to its prompt cache. The
-    # neutral format counts them as input tokens.
-    cache_creation_input_tokens: int = pydantic.Field(default=0, ge=0)
-    cache_read_input_tokens: int = pydantic.Field(default=0, ge=0)
+    # neutral format counts them as input tokens. Anthropic can also send
+    # null, which counts as zero.
+    cache_creation_input_tokens: int | None = pydantic.Field(default=0, ge=0)
+    cache_read_input_tokens: int | None = pydantic.Field(default=0, ge=0)
 
 
 class _Message(_Reply):
@@ -69,6 +88,7 @@ class _Message(_Reply):
     stop_reason: Literal[
         "end_turn",
         "max_tokens",
+        "model_context_window_exceeded",
         "stop_sequence",
         "tool_use",
         "refusal",
@@ -96,7 +116,6 @@ class AnthropicAdapter:
         base_url: str,
         api_key: str,
         client: httpx.AsyncClient,
-        default_max_output_tokens: int,
     ) -> None:
         """Creates an adapter for Anthropic.
 
@@ -107,13 +126,10 @@ class AnthropicAdapter:
             api_key: Anthropic's API key. Whitespace around it is removed.
             client: The shared HTTP client. Its timeout applies to every
                 call, so it must allow for slow answers.
-            default_max_output_tokens: The model's ``max_output_tokens``
-                from the registry, sent as ``max_tokens`` when the request
-                does not set one. Anthropic requires ``max_tokens``.
 
         Raises:
-            ValueError: The URL, the key or the default is not allowed. The
-                message quotes neither the URL's secret parts nor the key.
+            ValueError: The URL or the key is not allowed. The message
+                quotes neither the URL's secret parts nor the key.
         """
         # These start the parts of a URL that can hold a secret, and the URL
         # is logged when a call fails.
@@ -137,12 +153,9 @@ class AnthropicAdapter:
                 "The API key is empty or has a character that is not "
                 "allowed in a key"
             )
-        if default_max_output_tokens < 1:
-            raise ValueError("default_max_output_tokens must be at least 1")
         self._url = f"{base_url.rstrip('/')}/messages"
         self._api_key = api_key
         self._client = client
-        self._default_max_output_tokens = default_max_output_tokens
 
     async def complete(self, request: chat.ChatRequest) -> chat.ChatResponse:
         """Sends one request and waits for the complete answer.
@@ -156,6 +169,9 @@ class AnthropicAdapter:
         Raises:
             InvalidRequestError: The provider rejected the request, or the
                 request has a field that Anthropic cannot express.
+            ValueError: The request does not set ``max_output_tokens``. The
+                service fills it in from the registry before calling the
+                adapter, so this is a PennyGate bug, not a client error.
             RateLimitError: The provider is limiting PennyGate's requests.
             UpstreamError: The provider timed out, could not be reached,
                 refused PennyGate's key, failed, or sent an unreadable reply.
@@ -177,7 +193,7 @@ class AnthropicAdapter:
         try:
             response = await self._client.post(
                 self._url,
-                json=_to_body(request, self._default_max_output_tokens),
+                json=_to_body(request),
                 headers=headers,
                 # The key must not follow a redirect to another scheme or
                 # host, even if the shared client was built to follow them.
@@ -208,9 +224,10 @@ class AnthropicAdapter:
                 "The provider is limiting PennyGate's requests"
             )
         # The caller cannot fix these: 401 and 403 are about PennyGate's own
-        # key, 408 is a timeout, and 529 is Anthropic's overloaded state.
-        # The provider's text is not used, because it can quote the key.
-        if status in (401, 403, 408, 529) or not response.is_client_error:
+        # key, 402 is PennyGate's billing, 408 is a timeout, and 529 is
+        # Anthropic's overloaded state. The provider's text is not used,
+        # because it can quote the key.
+        if status in (401, 402, 403, 408, 529) or not response.is_client_error:
             logger.warning("Provider at %s returned %d", self._url, status)
             return errors.UpstreamError(f"The provider returned {status}")
         try:
@@ -230,13 +247,13 @@ class AnthropicAdapter:
         )
 
 
-def _to_body(
-    request: chat.ChatRequest, default_max_output_tokens: int
-) -> dict[str, object]:
+def _to_body(request: chat.ChatRequest) -> dict[str, object]:
     """Translates a request into a Messages request body."""
     max_tokens = request.max_output_tokens
     if max_tokens is None:
-        max_tokens = default_max_output_tokens
+        # The service fills this in from the registry before the adapter is
+        # called, so a missing value is a PennyGate bug.
+        raise ValueError("max_output_tokens is required")
     body: dict[str, object] = {
         "model": request.model,
         "max_tokens": max_tokens,
@@ -295,9 +312,14 @@ def _to_tool_result_content(blocks: Sequence[chat.TextBlock]) -> object:
 
 def _to_tool(tool: chat.ToolDefinition) -> dict[str, object]:
     """Translates a tool definition into a Messages tool."""
+    schema = tool.parameters_schema
+    if "type" not in schema:
+        # Anthropic requires a schema type; a schema without one describes
+        # an object. Copy it so the caller's dict is not changed.
+        schema = {"type": "object", **schema}
     translated: dict[str, object] = {
         "name": tool.name,
-        "input_schema": tool.parameters_schema,
+        "input_schema": schema,
     }
     if tool.description is not None:
         translated["description"] = tool.description
@@ -321,9 +343,18 @@ def _to_response(content: bytes, model: str) -> chat.ChatResponse:
     """
     message = _Message.model_validate_json(content)
     blocks: list[chat.ResponseBlock] = []
-    content_blocks: list[_ContentBlock] = list(message.content)
-    if (
-        message.stop_reason == "max_tokens"
+    # Thinking blocks have no neutral equivalent, so they are left out.
+    content_blocks: list[_TextBlock | _ToolUseBlock] = [
+        block
+        for block in message.content
+        if isinstance(block, (_TextBlock, _ToolUseBlock))
+    ]
+    if message.stop_reason == "refusal":
+        # Anthropic says to discard the partial output of a refusal, so
+        # neither its text nor a tool call reaches the caller.
+        content_blocks.clear()
+    elif (
+        message.stop_reason in _TRUNCATED_STOP_REASONS
         and content_blocks
         and isinstance(content_blocks[-1], _ToolUseBlock)
     ):
@@ -345,8 +376,8 @@ def _to_response(content: bytes, model: str) -> chat.ChatResponse:
         usage = chat.Usage(
             input_tokens=(
                 message.usage.input_tokens
-                + message.usage.cache_creation_input_tokens
-                + message.usage.cache_read_input_tokens
+                + (message.usage.cache_creation_input_tokens or 0)
+                + (message.usage.cache_read_input_tokens or 0)
             ),
             output_tokens=message.usage.output_tokens,
         )

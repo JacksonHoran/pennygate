@@ -15,7 +15,7 @@ from pennygate.schemas import chat
 _ANTHROPIC = "https://api.anthropic.com/v1"
 _URL = f"{_ANTHROPIC}/messages"
 _API_KEY = "sk-ant-upstream-secret"
-_DEFAULT_MAX_TOKENS = 4096
+_MAX_OUTPUT_TOKENS = 4096
 _VERSION = "2023-06-01"
 
 
@@ -43,7 +43,12 @@ def _tool_result(tool_use_id: str, *content: dict[str, Any]) -> dict[str, Any]:
 def _request(**overrides: Any) -> chat.ChatRequest:
     user_turn = {"role": "user", "content": [_text("Hi")]}
     return chat.ChatRequest.model_validate(
-        {"model": "small-model", "messages": [user_turn], **overrides}
+        {
+            "model": "small-model",
+            "messages": [user_turn],
+            "max_output_tokens": _MAX_OUTPUT_TOKENS,
+            **overrides,
+        }
     )
 
 
@@ -83,7 +88,6 @@ def _complete(
     *,
     base_url: str = _ANTHROPIC,
     api_key: str = _API_KEY,
-    default_max_output_tokens: int = _DEFAULT_MAX_TOKENS,
     follow_redirects: bool = False,
 ) -> chat.ChatResponse:
     async def run() -> chat.ChatResponse:
@@ -94,7 +98,6 @@ def _complete(
                 base_url=base_url,
                 api_key=api_key,
                 client=client,
-                default_max_output_tokens=default_max_output_tokens,
             )
             return await adapter.complete(request)
 
@@ -152,7 +155,7 @@ def test_request_fields_are_translated() -> None:
                 "description": "Looks up a forecast.",
                 "input_schema": schema,
             },
-            {"name": "ping", "input_schema": {}},
+            {"name": "ping", "input_schema": {"type": "object"}},
         ],
         "temperature": 0,
         "top_p": 0.9,
@@ -167,8 +170,51 @@ def test_fields_the_client_did_not_send_are_left_out() -> None:
     assert set(body) == {"model", "max_tokens", "messages"}
 
 
-def test_default_max_tokens_is_used_when_the_request_has_none() -> None:
-    assert _sent_body(_request())["max_tokens"] == _DEFAULT_MAX_TOKENS
+def test_tool_schema_without_a_type_is_sent_as_an_object(
+    respx_mock: respx.MockRouter,
+) -> None:
+    schema = {"properties": {"city": {"type": "string"}}}
+    request = _request(
+        tools=[{"name": "get_weather", "parameters_schema": schema}]
+    )
+    route = respx_mock.post(_URL).respond(json=_reply())
+
+    _complete(request)
+
+    body = json.loads(route.calls.last.request.content)
+    assert body["tools"] == [
+        {
+            "name": "get_weather",
+            "input_schema": {"type": "object", **schema},
+        }
+    ]
+    assert request.tools[0].parameters_schema == schema
+
+
+def test_tool_schema_with_a_type_is_sent_unchanged() -> None:
+    schema = {"type": "array", "items": {"type": "string"}}
+    request = _request(
+        tools=[{"name": "get_weather", "parameters_schema": schema}]
+    )
+
+    assert _sent_body(request)["tools"] == [
+        {"name": "get_weather", "input_schema": schema}
+    ]
+
+
+def test_missing_max_output_tokens_is_rejected_without_calling_the_provider(
+    respx_mock: respx.MockRouter,
+) -> None:
+    route = respx_mock.post(_URL).respond(json=_reply())
+
+    with pytest.raises(ValueError, match="max_output_tokens"):
+        _complete(_request(max_output_tokens=None))
+
+    assert route.call_count == 0
+
+
+def test_request_max_output_tokens_is_sent_as_max_tokens() -> None:
+    assert _sent_body(_request(max_output_tokens=123))["max_tokens"] == 123
 
 
 def test_temperature_of_one_is_sent() -> None:
@@ -332,14 +378,6 @@ def test_api_key_is_refused_for_an_unencrypted_base_url() -> None:
         _complete(_request(), base_url="http://api.anthropic.com/v1")
 
 
-@pytest.mark.parametrize("default_max", [0, -1])
-def test_non_positive_default_max_output_tokens_is_refused(
-    default_max: int,
-) -> None:
-    with pytest.raises(ValueError, match="max_output_tokens"):
-        _complete(_request(), default_max_output_tokens=default_max)
-
-
 def test_reply_is_translated() -> None:
     assert _answer(_reply()) == chat.ChatResponse(
         candidates=(
@@ -359,6 +397,7 @@ def test_reply_is_translated() -> None:
     [
         ("end_turn", chat.StopReason.COMPLETED),
         ("max_tokens", chat.StopReason.OUTPUT_LIMIT),
+        ("model_context_window_exceeded", chat.StopReason.OUTPUT_LIMIT),
         ("stop_sequence", chat.StopReason.STOP_SEQUENCE),
         ("refusal", chat.StopReason.CONTENT_FILTERED),
     ],
@@ -369,6 +408,51 @@ def test_stop_reason_is_translated(
     response = _answer(_reply(stop_reason=stop_reason))
 
     assert response.candidates[0].stop_reason == expected
+
+
+def test_thinking_blocks_are_accepted_and_left_out_of_the_content() -> None:
+    reply = _reply(
+        [
+            {
+                "type": "thinking",
+                "thinking": "Let me look up the forecast.",
+                "signature": "sig-1",
+            },
+            _text("Hello"),
+            {"type": "redacted_thinking", "data": "opaque"},
+        ]
+    )
+
+    assert _answer(reply).candidates[0] == chat.Candidate(
+        content=(chat.TextBlock(text="Hello"),),
+        stop_reason=chat.StopReason.COMPLETED,
+    )
+
+
+def test_reply_with_only_thinking_blocks_has_empty_content() -> None:
+    reply = _reply(
+        [
+            {"type": "thinking", "thinking": "Hmm.", "signature": "s"},
+            {"type": "redacted_thinking", "data": "opaque"},
+        ]
+    )
+
+    assert _answer(reply).candidates[0] == chat.Candidate(
+        content=(),
+        stop_reason=chat.StopReason.COMPLETED,
+    )
+
+
+def test_refusal_discards_partial_text_and_tool_calls() -> None:
+    reply = _reply([_text("Here is part of it."), _reply_tool_use()], "refusal")
+
+    response = _answer(reply)
+
+    assert response.candidates[0] == chat.Candidate(
+        content=(),
+        stop_reason=chat.StopReason.CONTENT_FILTERED,
+    )
+    assert response.usage == chat.Usage(input_tokens=12, output_tokens=3)
 
 
 def test_tool_use_in_reply_is_translated() -> None:
@@ -425,6 +509,36 @@ def test_output_limit_with_only_a_cut_off_tool_call_gives_no_content() -> None:
     )
 
 
+def test_tool_call_cut_off_by_the_context_window_is_left_out() -> None:
+    reply = _reply(
+        [_text("Checking."), _reply_tool_use()],
+        "model_context_window_exceeded",
+    )
+
+    response = _answer(reply)
+
+    assert response.candidates[0] == chat.Candidate(
+        content=(chat.TextBlock(text="Checking."),),
+        stop_reason=chat.StopReason.OUTPUT_LIMIT,
+    )
+
+
+def test_tool_call_cut_off_with_a_thinking_block_left_out() -> None:
+    reply = _reply(
+        [
+            {"type": "thinking", "thinking": "Hmm.", "signature": "s"},
+            _reply_tool_use(),
+            {"type": "redacted_thinking", "data": "opaque"},
+        ],
+        "max_tokens",
+    )
+
+    assert _answer(reply).candidates[0] == chat.Candidate(
+        content=(),
+        stop_reason=chat.StopReason.OUTPUT_LIMIT,
+    )
+
+
 def test_complete_tool_call_is_kept_before_a_cut_off_one() -> None:
     reply = _reply(
         [_reply_tool_use("toolu_1"), _reply_tool_use("toolu_2")],
@@ -467,6 +581,27 @@ def test_usage_counts_prompt_cache_tokens_as_input() -> None:
     )
 
     assert _answer(reply).usage == chat.Usage(input_tokens=24, output_tokens=3)
+
+
+@pytest.mark.parametrize(
+    ("creation", "read", "expected_input"),
+    [(None, None, 12), (None, 7, 19), (5, None, 17)],
+)
+def test_null_cache_counts_count_as_zero(
+    creation: int | None, read: int | None, expected_input: int
+) -> None:
+    reply = _reply(
+        usage={
+            "input_tokens": 12,
+            "output_tokens": 3,
+            "cache_creation_input_tokens": creation,
+            "cache_read_input_tokens": read,
+        }
+    )
+
+    assert _answer(reply).usage == chat.Usage(
+        input_tokens=expected_input, output_tokens=3
+    )
 
 
 def test_negative_usage_component_is_rejected(
@@ -515,6 +650,7 @@ def test_temperature_above_anthropic_range_is_rejected(
         (404, errors.InvalidRequestError),
         (429, errors.RateLimitError),
         (401, errors.UpstreamError),
+        (402, errors.UpstreamError),
         (403, errors.UpstreamError),
         (408, errors.UpstreamError),
         (302, errors.UpstreamError),
@@ -565,6 +701,30 @@ def test_overloaded_status_is_an_upstream_error(
 
     with pytest.raises(errors.UpstreamError, match="529"):
         _complete(_request())
+
+
+def test_billing_error_is_upstream_error_without_the_provider_text(
+    respx_mock: respx.MockRouter,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    respx_mock.post(_URL).respond(
+        402,
+        json={
+            "type": "error",
+            "error": {
+                "type": "billing_error",
+                "message": "Your credit balance is too low",
+            },
+        },
+    )
+
+    with pytest.raises(errors.UpstreamError, match="402") as error:
+        _complete(_request())
+
+    assert "credit balance" not in str(error.value)
+    assert "credit balance" not in caplog.text
+    assert "returned 402" in caplog.text
 
 
 @pytest.mark.parametrize("status", [401, 403])
