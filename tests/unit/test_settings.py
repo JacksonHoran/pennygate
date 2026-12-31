@@ -107,6 +107,20 @@ def test_short_admin_token_stops_startup_without_showing_it(
     assert "hunter2" not in str(error.value)
 
 
+@pytest.mark.parametrize(
+    "token", ["hunter2-" + "x" * 32 + "\n", " hunter2-" + "x" * 32, " " * 32]
+)
+def test_admin_token_with_outer_whitespace_is_rejected_without_showing_it(
+    monkeypatch: pytest.MonkeyPatch, token: str
+) -> None:
+    monkeypatch.setenv("PENNYGATE_ADMIN_TOKEN", token)
+
+    with pytest.raises(pydantic.ValidationError, match="whitespace") as error:
+        settings.Settings(_env_file=None)
+
+    assert "hunter2" not in str(error.value)
+
+
 def test_settings_repr_hides_database_password() -> None:
     loaded = settings.Settings(_env_file=None)
 

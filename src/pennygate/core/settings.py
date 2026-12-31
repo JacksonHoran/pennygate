@@ -31,8 +31,8 @@ class Settings(BaseSettings):
             ``postgresql+asyncpg`` driver. Required. Secret, because it
             contains the database password.
         admin_token: Secret that protects the admin API, at least 32
-            characters long. Without it, every admin route returns ``401``
-            (ADR 0008).
+            characters long, with no whitespace around it. Without it, every
+            admin route returns ``401`` (ADR 0008).
     """
 
     model_config = SettingsConfigDict(
@@ -83,6 +83,32 @@ class Settings(BaseSettings):
         """
         if not value.get_secret_value().startswith("postgresql+asyncpg://"):
             raise ValueError("`postgresql+asyncpg://` is required")
+        return value
+
+    @field_validator("admin_token")
+    @classmethod
+    def admin_token_has_no_outer_whitespace(
+        cls, value: SecretStr | None
+    ) -> SecretStr | None:
+        """Rejects a token that no request could match.
+
+        HTTP servers strip whitespace around header values, so a token that
+        ends in a line break, for example, would never equal the one sent.
+
+        Args:
+            value: The configured admin token.
+
+        Returns:
+            The token unchanged.
+
+        Raises:
+            ValueError: If the token starts or ends with whitespace. The
+                message never includes the token.
+        """
+        if value is not None:
+            token = value.get_secret_value()
+            if token != token.strip():
+                raise ValueError("must not start or end with whitespace")
         return value
 
 
