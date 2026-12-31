@@ -51,6 +51,13 @@ class PermissionDeniedError(PennyGateError):
     code = "permission_denied"
 
 
+class NotFoundError(PennyGateError):
+    """Raised when the resource that the caller named does not exist."""
+
+    status_code = 404
+    code = "not_found"
+
+
 class RateLimitError(PennyGateError):
     """Raised when the caller exceeds the allowed request rate."""
 

@@ -15,6 +15,7 @@ from pennygate.core import settings
 from pennygate.core.errors import AuthenticationError
 from pennygate.core.errors import BudgetExceededError
 from pennygate.core.errors import InvalidRequestError
+from pennygate.core.errors import NotFoundError
 from pennygate.core.errors import PennyGateError
 from pennygate.core.errors import PermissionDeniedError
 from pennygate.core.errors import RateLimitError
@@ -28,6 +29,7 @@ from pennygate.core.errors import UpstreamError
         (AuthenticationError, 401, "authentication_failed"),
         (BudgetExceededError, 402, "budget_exceeded"),
         (PermissionDeniedError, 403, "permission_denied"),
+        (NotFoundError, 404, "not_found"),
         (RateLimitError, 429, "rate_limited"),
         (UpstreamError, 502, "upstream_error"),
     ],

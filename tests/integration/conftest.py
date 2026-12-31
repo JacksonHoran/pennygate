@@ -4,6 +4,7 @@ import sys
 from collections.abc import AsyncIterator
 from collections.abc import Iterator
 
+import httpx2
 import pytest
 import redis.asyncio as redis_asyncio
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -11,11 +12,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from testcontainers.community import postgres
 from testcontainers.community import redis as redis_testcontainer
 
+from pennygate import main
 from pennygate.core import settings
 from pennygate.db import session as session_module
 
 _TESTS_DIR = pathlib.Path(__file__).parent
 _REPO_ROOT = _TESTS_DIR.parents[1]
+
+ADMIN_TOKEN = "test-admin-token-" + "x" * 32
 
 
 # Runs first so that the marker exists when pytest applies "-m".
@@ -83,6 +87,24 @@ async def db_session(db_engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
         ) as session:
             yield session
         await transaction.rollback()
+
+
+@pytest.fixture
+async def api_client(
+    database_url: str, db_session: AsyncSession
+) -> AsyncIterator[httpx2.AsyncClient]:
+    """Provides a client for the app, whose routes use ``db_session``."""
+    app = main.create_app(
+        settings.Settings(
+            _env_file=None, database_url=database_url, admin_token=ADMIN_TOKEN
+        )
+    )
+    app.dependency_overrides[session_module.get_session] = lambda: db_session
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=app),
+        base_url="http://pennygate.test",
+    ) as client:
+        yield client
 
 
 @pytest.fixture(scope="session")

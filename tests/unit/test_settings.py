@@ -3,6 +3,7 @@ import pathlib
 import pydantic
 import pytest
 
+from pennygate import main
 from pennygate.core import settings
 
 
@@ -71,6 +72,53 @@ def test_settings_reads_env_file_in_docker_folder(
     env_file.write_text("PENNYGATE_LOG_LEVEL=DEBUG\n")
 
     assert settings.Settings().log_level == "DEBUG"
+
+
+def test_admin_token_can_be_left_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("PENNYGATE_ADMIN_TOKEN", raising=False)
+
+    assert settings.Settings(_env_file=None).admin_token is None
+
+
+def test_admin_token_of_32_characters_is_accepted_and_hidden(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    token = "hunter2-" + "x" * 24
+    monkeypatch.setenv("PENNYGATE_ADMIN_TOKEN", token)
+
+    loaded = settings.Settings(_env_file=None)
+
+    assert loaded.admin_token is not None
+    assert loaded.admin_token.get_secret_value() == token
+    assert "hunter2" not in repr(loaded)
+
+
+@pytest.mark.parametrize("token", ["", "hunter2-" + "x" * 23])
+def test_short_admin_token_stops_startup_without_showing_it(
+    monkeypatch: pytest.MonkeyPatch, token: str
+) -> None:
+    monkeypatch.setenv("PENNYGATE_ADMIN_TOKEN", token)
+    # The app factory reads the cached settings, as it does in production.
+    settings.get_settings.cache_clear()
+
+    with pytest.raises(pydantic.ValidationError, match="admin_token") as error:
+        main.create_app()
+
+    assert "hunter2" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "token", ["hunter2-" + "x" * 32 + "\n", " hunter2-" + "x" * 32, " " * 32]
+)
+def test_admin_token_with_outer_whitespace_is_rejected_without_showing_it(
+    monkeypatch: pytest.MonkeyPatch, token: str
+) -> None:
+    monkeypatch.setenv("PENNYGATE_ADMIN_TOKEN", token)
+
+    with pytest.raises(pydantic.ValidationError, match="whitespace") as error:
+        settings.Settings(_env_file=None)
+
+    assert "hunter2" not in str(error.value)
 
 
 def test_settings_repr_hides_database_password() -> None:

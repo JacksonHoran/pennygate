@@ -70,6 +70,8 @@ class VirtualKeyRepository:
             **settings,
         )
         self._session.add(key)
+        await self._session.flush()
+        await self._session.refresh(key)
         await self._session.commit()
         return key, plain_key
 
@@ -108,15 +110,27 @@ class VirtualKeyRepository:
         await self._session.commit()
         return result
 
-    async def revoke(self, key_id: uuid.UUID) -> None:
-        """Stops a key from working. Does nothing if it is already revoked.
+    async def revoke(self, key_id: uuid.UUID) -> bool:
+        """Stops a key from working.
+
+        Revoking a key again keeps the time it was first revoked.
 
         Args:
             key_id: The key's ID.
+
+        Returns:
+            Whether a key has this ID.
         """
-        await self._session.execute(
+        found = await self._session.scalar(
             sa.update(models.VirtualKey)
-            .where(models.VirtualKey.id == key_id, models.VirtualKey.is_active)
-            .values(is_active=False, revoked_at=sa.func.now())
+            .where(models.VirtualKey.id == key_id)
+            .values(
+                is_active=False,
+                revoked_at=sa.func.coalesce(
+                    models.VirtualKey.revoked_at, sa.func.now()
+                ),
+            )
+            .returning(models.VirtualKey.id)
         )
         await self._session.commit()
+        return found is not None

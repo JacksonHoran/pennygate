@@ -98,6 +98,41 @@ A request can only use a registered model. Register two example models:
 uv run python scripts/seed_models.py
 ```
 
+### Create a virtual key
+
+Each application gets its own virtual key. You manage keys with the admin
+API, which needs an admin token. Generate one:
+
+```bash
+openssl rand -hex 32
+```
+
+Set `PENNYGATE_ADMIN_TOKEN` to that value in `docker/.env`, then restart the
+API. If it runs in Docker, use `./toolkit compose up -d api`, because
+`compose restart` does not reload `docker/.env`. Create a key:
+
+```bash
+curl http://localhost:8000/admin/keys \
+  -H "Authorization: Bearer <your-admin-token>" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "support bot", "team_id": "team-a"}'
+```
+
+The response contains the plain key in `key`. Save it now: PennyGate stores
+only its hash and cannot show it again.
+
+If a create request fails before you see the response, list the keys first.
+If the new key is there, revoke it and create another.
+
+List the keys, or revoke one by its `id`:
+
+```bash
+curl http://localhost:8000/admin/keys \
+  -H "Authorization: Bearer <your-admin-token>"
+curl -X DELETE http://localhost:8000/admin/keys/<key-id> \
+  -H "Authorization: Bearer <your-admin-token>"
+```
+
 [CONTRIBUTING.md](CONTRIBUTING.md) gives the full setup, the fork workflow,
 and the quality checks.
 
