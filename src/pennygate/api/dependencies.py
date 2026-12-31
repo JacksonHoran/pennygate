@@ -1,16 +1,38 @@
-"""Request checks shared by several routers."""
+"""Request checks and service wiring for the routers."""
 
 import secrets
 from collections.abc import Callable
 from collections.abc import Coroutine
+from typing import Annotated
 from typing import Any
 
+from fastapi import Depends
 from fastapi import Request
 from fastapi import Response
 from fastapi.routing import APIRoute
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from pennygate.core import errors
 from pennygate.core import settings as settings_module
+from pennygate.db import session as db_session
+from pennygate.repositories import virtual_keys as virtual_keys_repository
+from pennygate.services import virtual_keys
+
+
+def get_virtual_key_service(
+    session: Annotated[AsyncSession, Depends(db_session.get_session)],
+) -> virtual_keys.VirtualKeyService:
+    """Builds the key service for one request.
+
+    Args:
+        session: The request's database session.
+
+    Returns:
+        The service.
+    """
+    return virtual_keys.VirtualKeyService(
+        virtual_keys_repository.VirtualKeyRepository(session)
+    )
 
 
 def require_admin(request: Request) -> None:

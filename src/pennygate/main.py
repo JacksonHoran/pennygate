@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 
 from fastapi import FastAPI
 
+from pennygate.api import admin
 from pennygate.api import errors
 from pennygate.api import health
 from pennygate.api import middleware
@@ -61,4 +62,5 @@ def create_app(settings: settings_module.Settings | None = None) -> FastAPI:
     errors.register_exception_handlers(app)
     app.add_middleware(middleware.RequestIdMiddleware)
     app.include_router(health.router)
+    app.include_router(admin.router)
     return app
