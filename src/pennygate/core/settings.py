@@ -2,7 +2,9 @@
 
 import functools
 import typing
+from typing import Annotated
 
+from pydantic import Field
 from pydantic import SecretStr
 from pydantic import field_validator
 from pydantic_settings import BaseSettings
@@ -28,6 +30,9 @@ class Settings(BaseSettings):
         database_url: SQLAlchemy URL of the PostgreSQL database, using the
             ``postgresql+asyncpg`` driver. Required. Secret, because it
             contains the database password.
+        admin_token: Secret that protects the admin API, at least 32
+            characters long. Without it, every admin route returns ``401``
+            (ADR 0008).
     """
 
     model_config = SettingsConfigDict(
@@ -40,6 +45,7 @@ class Settings(BaseSettings):
     environment: str = "dev"
     log_level: str = "INFO"
     database_url: SecretStr
+    admin_token: Annotated[SecretStr, Field(min_length=32)] | None = None
 
     @field_validator("log_level")
     @classmethod
