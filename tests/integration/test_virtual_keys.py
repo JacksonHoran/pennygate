@@ -1,6 +1,7 @@
 import datetime
 import decimal
 import hashlib
+import uuid
 
 import pytest
 import sqlalchemy as sa
@@ -74,7 +75,7 @@ async def test_revoked_key_is_not_found(db_session: AsyncSession) -> None:
     revoked, revoked_plain_key = await repository.create("old", "team-a")
     _, other_plain_key = await repository.create("new", "team-a")
 
-    await repository.revoke(revoked.id)
+    assert await repository.revoke(revoked.id) is True
 
     assert await repository.get_active_by_plain_key(revoked_plain_key) is None
     assert await repository.get_active_by_plain_key(other_plain_key) is not None
@@ -93,10 +94,22 @@ async def test_revoking_again_keeps_the_first_time(
     key.revoked_at = first
     await db_session.commit()
 
-    await repository.revoke(key.id)
+    assert await repository.revoke(key.id) is True
 
     await db_session.refresh(key)
     assert key.revoked_at == first
+
+
+async def test_revoking_an_unknown_id_changes_no_key(
+    db_session: AsyncSession,
+) -> None:
+    repository = virtual_keys.VirtualKeyRepository(db_session)
+    key, _ = await repository.create("support bot", "team-a")
+
+    assert await repository.revoke(uuid.uuid4()) is False
+
+    await db_session.refresh(key)
+    assert key.is_active is True
 
 
 async def test_unknown_plain_key_is_not_found(
